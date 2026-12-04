@@ -1,0 +1,87 @@
+<UserControl x:Class="Atoll.Views.Widgets.ClipboardWidget"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Atoll.Controls"
+             FontFamily="{StaticResource UiFont}">
+    <Grid Margin="16,12,16,10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" MinHeight="36" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,6,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBox x:Name="SearchBox"
+                     Grid.Column="0"
+                     Style="{StaticResource IslandSearchBox}"
+                     Tag="Search clipboard"
+                     TextChanged="OnSearchChanged" />
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0">
+                <Button x:Name="PauseBtn"
+                        Style="{StaticResource IslandIconButton}"
+                        Content="&#xE769;"
+                        FontSize="12.5"
+                        ToolTip="Pause / resume clipboard capture"
+                        Click="OnPauseClick" />
+                <Button Style="{StaticResource IslandIconButton}"
+                        Content="&#xE74D;"
+                        FontSize="12.5"
+                        ToolTip="Clear unpinned items"
+                        Click="OnClearClick" />
+                <Button Style="{StaticResource IslandIconButton}"
+                        Content="&#xE713;"
+                        FontSize="12.5"
+                        ToolTip="Clipboard settings"
+                        Click="OnSettingsClick" />
+            </StackPanel>
+        </Grid>
+
+        <ScrollViewer x:Name="GalleryScroll"
+                      Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Margin="0,2,6,0">
+            <Grid x:Name="MasonryGrid">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="MasonryCol0" Width="*" />
+                    <ColumnDefinition x:Name="MasonryCol1" Width="*" />
+                    <ColumnDefinition x:Name="MasonryCol2" Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel x:Name="Col0" Grid.Column="0" Margin="0,0,4,0" />
+                <StackPanel x:Name="Col1" Grid.Column="1" Margin="3,0,3,0" />
+                <StackPanel x:Name="Col2" Grid.Column="2" Margin="4,0,0,0" />
+            </Grid>
+        </ScrollViewer>
+
+        <StackPanel x:Name="EmptyStatePanel"
+                    Grid.Row="1"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Margin="12,0,18,0"
+                    Visibility="Collapsed">
+            <controls:SymbolIcon Glyph="&#xE77F;"
+                                 IconSize="28"
+                                 Foreground="{DynamicResource TextSecondaryBrush}"
+                                 HorizontalAlignment="Center"
+                                 Margin="0,0,0,6" />
+            <TextBlock x:Name="EmptyTitleText"
+                       Text="Clipboard history is empty"
+                       Foreground="#DCDCE6"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       HorizontalAlignment="Center" />
+            <TextBlock x:Name="EmptySubtitleText"
+                       Text="Copy text, links, files, or screenshots and they appear here"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       FontSize="11"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       Margin="0,2,0,0" />
+        </StackPanel>
+    </Grid>
+</UserControl>

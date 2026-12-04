@@ -1,0 +1,12 @@
+bin/
+obj/
+dist/
+artifacts/
+tools/innosetup/
+.vs/
+.idea/
+*.user
+*.suo
+*.zip
+pending-notes.txt
+microsoft.system.package.metadata/

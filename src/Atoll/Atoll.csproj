@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>Atoll</AssemblyName>
+    <RootNamespace>Atoll</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>Atoll</Product>
+    <Description>A productivity HUD for Windows 10 and 11.</Description>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>Assets\Atoll.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="changes.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\packaging\sparse\AppxManifest.xml" Link="sparse\AppxManifest.xml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\scripts\Register-SparsePackage.ps1" Link="sparse\Register-SparsePackage.ps1" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\packaging\sparse\Assets\*.png" Link="sparse\Assets\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,347 @@
+<Window x:Class="Atoll.Views.IslandWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Atoll.Controls"
+        Title="Atoll"
+        Width="700"
+        Height="310"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        AllowDrop="True"
+        PreviewDragEnter="OnWindowDragEnter"
+        PreviewDrop="OnWindowDrop"
+        PreviewKeyDown="OnWindowPreviewKeyDown"
+        FontFamily="{StaticResource UiFont}">
+    <Grid x:Name="RootCanvas" Background="Transparent">
+        <controls:IslandChrome x:Name="Chrome"
+                               Fill="{DynamicResource IslandSurfaceBrush}"
+                               Stroke="{DynamicResource IslandRimBrush}"
+                               HorizontalAlignment="Stretch"
+                               VerticalAlignment="Stretch"
+                               MouseLeftButtonDown="OnIslandMouseDown"
+                               MouseMove="OnIslandMouseMove"
+                               MouseLeftButtonUp="OnIslandMouseUp"
+                               MouseRightButtonUp="OnIslandRightClick"
+                               MouseEnter="OnIslandMouseEnter"
+                               MouseLeave="OnIslandMouseLeave"
+                               MouseWheel="OnIslandMouseWheel">
+            <controls:IslandChrome.Effect>
+                <DropShadowEffect x:Name="IslandShadow"
+                                  BlurRadius="26"
+                                  ShadowDepth="8"
+                                  Direction="270"
+                                  Opacity="0.48"
+                                  Color="#000000" />
+            </controls:IslandChrome.Effect>
+        </controls:IslandChrome>
+
+        <Canvas x:Name="SplitBubbleLayer" IsHitTestVisible="True">
+            <Border x:Name="SplitBubbleBorder"
+                    Height="29"
+                    MinWidth="34"
+                    CornerRadius="14.5"
+                    Background="{DynamicResource IslandSurfaceBrush}"
+                    BorderBrush="{DynamicResource IslandRimBrush}"
+                    BorderThickness="1"
+                    Padding="10,0"
+                    Cursor="Hand"
+                    Visibility="Collapsed"
+                    Opacity="0"
+                    MouseLeftButtonUp="OnSplitBubbleClick"
+                    MouseRightButtonUp="OnIslandRightClick"
+                    MouseEnter="OnSplitBubbleMouseEnter"
+                    MouseLeave="OnSplitBubbleMouseLeave"
+                    RenderTransformOrigin="0.5,0.5">
+                <Border.RenderTransform>
+                    <ScaleTransform x:Name="SplitBubbleScale" ScaleX="1" ScaleY="1" />
+                </Border.RenderTransform>
+                <Border.Effect>
+                    <DropShadowEffect x:Name="SplitBubbleShadow"
+                                      BlurRadius="18"
+                                      ShadowDepth="5"
+                                      Direction="270"
+                                      Opacity="0.44"
+                                      Color="#000000" />
+                </Border.Effect>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <Border x:Name="SplitBubbleArtBox" Width="16" Height="16" CornerRadius="4" ClipToBounds="True" Visibility="Collapsed" Margin="0,0,6,0" VerticalAlignment="Center">
+                        <Image x:Name="SplitBubbleArt" Stretch="UniformToFill" />
+                    </Border>
+                    <Ellipse x:Name="SplitBubbleDot" Width="6.5" Height="6.5" Fill="#FF9F0A" Visibility="Collapsed" Margin="0,0,6,0" VerticalAlignment="Center" />
+                    <controls:SymbolIcon x:Name="SplitBubbleGlyph" Glyph="&#xE916;" IconSize="16" Foreground="#30D158" Visibility="Collapsed" Margin="0,0,6,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="SplitBubbleText" Text="24:18" Foreground="#F5F5F7" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </Canvas>
+
+        <Grid x:Name="ContentHost"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Top"
+              Width="164"
+              Height="30"
+              ClipToBounds="True"
+              MouseLeftButtonDown="OnIslandMouseDown"
+              MouseMove="OnIslandMouseMove"
+              MouseLeftButtonUp="OnIslandMouseUp"
+              MouseRightButtonUp="OnIslandRightClick"
+              MouseEnter="OnIslandMouseEnter"
+              MouseLeave="OnIslandMouseLeave"
+              MouseWheel="OnIslandMouseWheel">
+
+            <Grid x:Name="ClosedPillView" Margin="12,0,12,0" VerticalAlignment="Center">
+                <TextBlock x:Name="ClosedClockText"
+                           Text="12:00 PM"
+                           Foreground="#DCDCE2"
+                           FontSize="12"
+                           FontWeight="Medium"
+                           Typography.NumeralAlignment="Tabular"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Visibility="Collapsed" />
+
+                <Grid x:Name="ClosedMediaView" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Width="18" Height="18" CornerRadius="4" ClipToBounds="True" VerticalAlignment="Center">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#7C6DF8" Offset="0" />
+                                <GradientStop Color="#352B6B" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Image x:Name="ClosedMediaArt" Stretch="UniformToFill" />
+                    </Border>
+
+                    <TextBlock x:Name="ClosedMediaTitle"
+                               Grid.Column="1"
+                               Text=""
+                               Foreground="#EBEBF0"
+                               FontSize="11.5"
+                               FontWeight="Medium"
+                               TextTrimming="WordEllipsis"
+                               VerticalAlignment="Center"
+                               Margin="8,0,8,0" />
+
+                    <Grid Grid.Column="2" VerticalAlignment="Center">
+                        <StackPanel x:Name="EqBarsPanel" Orientation="Horizontal" VerticalAlignment="Center" Height="13">
+                            <Border x:Name="EqBar1" Width="2.5" Height="5" CornerRadius="1.2" Background="#F0F0F5" VerticalAlignment="Bottom" Margin="0,0,2,0" />
+                            <Border x:Name="EqBar2" Width="2.5" Height="10" CornerRadius="1.2" Background="#F0F0F5" VerticalAlignment="Bottom" Margin="0,0,2,0" />
+                            <Border x:Name="EqBar3" Width="2.5" Height="7" CornerRadius="1.2" Background="#F0F0F5" VerticalAlignment="Bottom" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="ClosedMediaHoverControls" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                            <Button Style="{StaticResource IslandIconButton}" Padding="4,3" ToolTip="Previous" PreviewMouseLeftButtonDown="OnInlineControlMouseDown" Click="OnClosedMediaPrevClick">
+                                <Path Data="M 0,1 L 2,1 L 2,10 L 0,10 Z M 10,1 L 3,5.5 L 10,10 Z" Fill="#E6E6EE" Width="9" Height="9" Stretch="Uniform" />
+                            </Button>
+                            <Button Style="{StaticResource IslandIconButton}" Padding="5,3" Margin="2,0" ToolTip="Play / Pause" PreviewMouseLeftButtonDown="OnInlineControlMouseDown" Click="OnClosedMediaPlayPauseClick">
+                                <Grid Width="10" Height="10">
+                                    <Path x:Name="ClosedPlayGlyph" Data="M 2,1 L 10,5.5 L 2,10 Z" Fill="#FFFFFF" Stretch="Uniform" Visibility="Collapsed" />
+                                    <Path x:Name="ClosedPauseGlyph" Data="M 1.5,1 L 4,1 L 4,10 L 1.5,10 Z M 6.5,1 L 9,1 L 9,10 L 6.5,10 Z" Fill="#FFFFFF" Stretch="Uniform" />
+                                </Grid>
+                            </Button>
+                            <Button Style="{StaticResource IslandIconButton}" Padding="4,3" ToolTip="Next" PreviewMouseLeftButtonDown="OnInlineControlMouseDown" Click="OnClosedMediaNextClick">
+                                <Path Data="M 0,1 L 7,5.5 L 0,10 Z M 8,1 L 10,1 L 10,10 L 8,10 Z" Fill="#E6E6EE" Width="9" Height="9" Stretch="Uniform" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+
+                <Grid x:Name="ClosedFocusView" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <controls:SymbolIcon Glyph="&#xE916;" IconSize="16" Foreground="#30D158" VerticalAlignment="Center" />
+                    <TextBlock x:Name="ClosedFocusModeText" Grid.Column="1" Text="Zen" Foreground="#9E9EA8" FontSize="11.5" VerticalAlignment="Center" Margin="7,0,6,0" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="ClosedFocusTimeText" Text="24:59" Foreground="#F5F5F7" FontSize="12" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                        <StackPanel x:Name="ClosedFocusHoverControls" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed" Margin="7,0,0,0">
+                            <Button Style="{StaticResource IslandIconButton}" Padding="4,2" ToolTip="Pause / Resume" PreviewMouseLeftButtonDown="OnInlineControlMouseDown" Click="OnClosedFocusToggleClick">
+                                <controls:SymbolIcon x:Name="ClosedFocusToggleGlyph" Glyph="&#xE769;" IconSize="14" Foreground="#FFFFFF" />
+                            </Button>
+                            <Button Style="{StaticResource IslandIconButton}" Padding="4,2" Margin="2,0,0,0" ToolTip="Reset timer" PreviewMouseLeftButtonDown="OnInlineControlMouseDown" Click="OnClosedFocusResetClick">
+                                <controls:SymbolIcon Glyph="&#xE72C;" IconSize="14" Foreground="#C4C4CC" />
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+
+                <Grid x:Name="ClosedClaudeView" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Ellipse x:Name="ClosedClaudeDot" Width="7" Height="7" Fill="#FF9F0A" VerticalAlignment="Center" />
+                    <TextBlock x:Name="ClosedClaudeText" Grid.Column="1" Text="Agent needs you" Foreground="#F5F5F7" FontSize="11.5" FontWeight="Medium" TextTrimming="WordEllipsis" VerticalAlignment="Center" Margin="8,0,6,0" />
+                    <Grid Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock x:Name="ClosedClaudeBadge" Text="Respond" Foreground="#FF9F0A" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <StackPanel x:Name="ClosedClaudeHoverControls" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                            <Button Style="{StaticResource IslandPrimaryButton}" Content="Allow" FontSize="10" Padding="8,2" Margin="0,0,4,0" PreviewMouseLeftButtonDown="OnInlineControlMouseDown" Click="OnClosedClaudeAllowClick" />
+                            <Button Style="{StaticResource IslandGhostButton}" Background="#2B2B33" Foreground="#FFFFFF" Content="Deny" FontSize="10" Padding="7,2" PreviewMouseLeftButtonDown="OnInlineControlMouseDown" Click="OnClosedClaudeDenyClick" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+
+                <StackPanel x:Name="ClosedCaffeineView" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                    <controls:SymbolIcon Glyph="&#xE706;" IconSize="16" Foreground="#FF9F0A" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBlock Text="Staying awake" Foreground="#F0F0F5" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <Grid x:Name="ClosedVolumeHudView" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <controls:SymbolIcon x:Name="VolumeHudIcon" Glyph="&#xE767;" IconSize="18" Foreground="#F5F5F7" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" Height="4" CornerRadius="2" Background="#36363E" VerticalAlignment="Center" Margin="10,0">
+                        <Border x:Name="VolumeHudFill" Height="4" CornerRadius="2" Background="#FFFFFF" HorizontalAlignment="Left" Width="60" />
+                    </Border>
+                    <TextBlock x:Name="VolumeHudValueText" Grid.Column="2" Text="72" Foreground="#F0F0F5" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                </Grid>
+
+                <Grid x:Name="ClosedHardwareHudView" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <controls:SymbolIcon x:Name="HwHudIcon" Glyph="&#xE706;" IconSize="18" Foreground="#FFD60A" VerticalAlignment="Center" />
+                    <Grid Grid.Column="1" Margin="9,0" VerticalAlignment="Center">
+                        <Border x:Name="HwHudBarTrack" Height="4" CornerRadius="2" Background="#36363E" Visibility="Collapsed">
+                            <Border x:Name="HwHudBarFill" Height="4" CornerRadius="2" Background="#FFD60A" HorizontalAlignment="Left" Width="60" />
+                        </Border>
+                        <TextBlock x:Name="HwHudTitleText" Text="Caps Lock" Foreground="#D4D4DC" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" Visibility="Collapsed" />
+                    </Grid>
+                    <TextBlock x:Name="HwHudValueText" Grid.Column="2" Text="ON" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                </Grid>
+
+                <StackPanel x:Name="ClosedCopiedView" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                    <controls:SymbolIcon Glyph="&#xE73E;" IconSize="16" Foreground="#30D158" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBlock Text="Copied" Foreground="#F5F5F7" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock x:Name="CopiedPreviewText" Text="" Foreground="#8E8E96" FontSize="11" MaxWidth="128" TextTrimming="WordEllipsis" VerticalAlignment="Center" Margin="6,0,0,0" />
+                </StackPanel>
+
+                <Grid x:Name="ClosedPeekView" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border x:Name="PeekIconBox" Grid.Column="0" Width="26" Height="26" CornerRadius="7" Background="#24FFFFFF" ClipToBounds="True" VerticalAlignment="Center">
+                        <Grid>
+                            <controls:SymbolIcon x:Name="PeekGlyph" Glyph="&#xEA8F;" IconSize="16" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Image x:Name="PeekImage" Stretch="UniformToFill" />
+                        </Grid>
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="9,0,2,0">
+                        <TextBlock x:Name="PeekTitleText" Text="" Foreground="#F5F5F7" FontSize="12" FontWeight="SemiBold" TextTrimming="WordEllipsis" />
+                        <TextBlock x:Name="PeekBodyText" Text="" Foreground="#9A9AA2" FontSize="11" TextTrimming="WordEllipsis" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <Grid x:Name="ExpandedView" Visibility="Collapsed" Opacity="0">
+                <Grid.LayoutTransform>
+                    <ScaleTransform x:Name="ExpandedContentScale" ScaleX="1" ScaleY="1" />
+                </Grid.LayoutTransform>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition x:Name="DotsColDef" Width="22" />
+                    </Grid.ColumnDefinitions>
+
+                    <ContentControl x:Name="ActiveWidgetPresenter" Grid.Column="0" />
+
+                    <Border x:Name="SwitchPillBorder"
+                            Grid.Column="0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Margin="0,7,0,0"
+                            Padding="10,3"
+                            CornerRadius="10"
+                            Background="#E8141418"
+                            BorderBrush="#32FFFFFF"
+                            BorderThickness="1"
+                            Opacity="0"
+                            IsHitTestVisible="False"
+                            Panel.ZIndex="20">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <controls:SymbolIcon x:Name="SwitchPillGlyph"
+                                                 Glyph="&#xE823;"
+                                                 IconSize="14"
+                                                 Foreground="#D0D0DC"
+                                                 VerticalAlignment="Center"
+                                                 Margin="0,0,6,0" />
+                            <TextBlock x:Name="SwitchPillText"
+                                       Text="Clock"
+                                       Foreground="#F5F5F7"
+                                       FontSize="10.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel x:Name="WidgetDotsPanel"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Center"
+                                Margin="0,0,8,0" />
+                </Grid>
+
+                <Border x:Name="BottomIconStripBar"
+                        Grid.Row="1"
+                        Visibility="Collapsed"
+                        BorderBrush="#14FFFFFF"
+                        BorderThickness="0,1,0,0"
+                        Padding="12,6,12,8">
+                    <StackPanel x:Name="BottomIconStripPanel"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Center" />
+                </Border>
+            </Grid>
+        </Grid>
+
+        <Border x:Name="HiddenBumpHitZone"
+                Width="112"
+                Height="14"
+                VerticalAlignment="Top"
+                HorizontalAlignment="Center"
+                Background="Transparent"
+                Cursor="Hand"
+                Visibility="Collapsed"
+                MouseLeftButtonDown="OnBumpMouseDown"
+                MouseMove="OnIslandMouseMove"
+                MouseLeftButtonUp="OnIslandMouseUp"
+                MouseRightButtonUp="OnIslandRightClick">
+            <Border x:Name="HiddenBumpVisual"
+                    Width="68"
+                    Height="5"
+                    VerticalAlignment="Top"
+                    CornerRadius="0,0,5,5"
+                    Background="#CC0A0A0D"
+                    BorderBrush="#33FFFFFF"
+                    BorderThickness="0.8,0,0.8,0.8"
+                    Opacity="0.01" />
+        </Border>
+    </Grid>
+</Window>

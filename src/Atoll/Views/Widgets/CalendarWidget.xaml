@@ -1,0 +1,115 @@
+<UserControl x:Class="Atoll.Views.Widgets.CalendarWidget"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{StaticResource UiFont}">
+    <Grid Margin="18,12,16,10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" MinHeight="36" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,6,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Calendar"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           FontSize="14.5"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <TextBlock x:Name="TodaySubtitleText"
+                           Text="Wed, Dec 2"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="11.5"
+                           VerticalAlignment="Center"
+                           Margin="8,1,0,0" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="AddToggleBtn"
+                        Style="{StaticResource IslandIconButton}"
+                        Content="&#xE710;"
+                        FontSize="12.5"
+                        ToolTip="Add quick event"
+                        Click="OnToggleAddClick" />
+                <Button Style="{StaticResource IslandIconButton}"
+                        Content="&#xE72C;"
+                        FontSize="12"
+                        ToolTip="Refresh .ics feeds"
+                        Click="OnSyncClick" />
+                <Button Style="{StaticResource IslandIconButton}"
+                        Content="&#xE713;"
+                        FontSize="12.5"
+                        ToolTip="Calendar .ics settings"
+                        Click="OnSettingsClick" />
+            </StackPanel>
+        </Grid>
+
+        <Grid x:Name="AgendaView" Grid.Row="1" Margin="0,2,6,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="EventsStack" />
+            </ScrollViewer>
+
+            <StackPanel x:Name="EmptyCalendarPanel" VerticalAlignment="Center" Visibility="Collapsed">
+                <TextBlock Text="Clear schedule ahead"
+                           Foreground="#E2E2EC"
+                           FontSize="13.5"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="Add a reminder, or connect a calendar feed in Settings."
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="11"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           Margin="12,3,12,10" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <Button Style="{StaticResource IslandGhostButton}"
+                            Background="#1BFFFFFF"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            Foreground="#F2F2F7"
+                            Content="+ Quick event"
+                            Padding="10,4"
+                            Click="OnToggleAddClick" />
+                    <Button Style="{StaticResource IslandGhostButton}"
+                            Background="#10FFFFFF"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            Content="Connect .ics feed"
+                            Margin="6,0,0,0"
+                            Click="OnSettingsClick" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+
+        <StackPanel x:Name="QuickAddView" Grid.Row="1" Visibility="Collapsed" Margin="0,4,6,0" VerticalAlignment="Center">
+            <TextBox x:Name="EventTitleBox"
+                     Style="{StaticResource IslandSearchBox}"
+                     Tag="Event title (e.g. Design review)"
+                     MinHeight="36"
+                     Margin="0,0,0,8" />
+
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Starts in:" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="2,0,8,0" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="Offset15Btn" Style="{StaticResource IslandGhostButton}" Content="15m" Tag="15" Click="OnSelectOffset" Margin="0,0,4,0" />
+                    <Button x:Name="Offset30Btn" Style="{StaticResource IslandGhostButton}" Content="30m" Tag="30" Click="OnSelectOffset" Margin="0,0,4,0" />
+                    <Button x:Name="Offset60Btn" Style="{StaticResource IslandGhostButton}" Content="1h" Tag="60" Click="OnSelectOffset" Margin="0,0,4,0" />
+                    <Button x:Name="Offset120Btn" Style="{StaticResource IslandGhostButton}" Content="2h" Tag="120" Click="OnSelectOffset" />
+                </StackPanel>
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource IslandGhostButton}" Content="Cancel" Click="OnCancelAddClick" Margin="0,0,6,0" />
+                <Button Style="{StaticResource IslandPrimaryButton}" Content="Add event" Click="OnSaveEventClick" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</UserControl>
