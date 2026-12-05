@@ -4,35 +4,13 @@ using System.Windows.Media;
 
 namespace Atoll.Controls;
 
-public sealed class StudioFaderSlider : FrameworkElement
+public sealed class StudioFaderSlider : VolumeLevelControl
 {
-    public static readonly DependencyProperty ValueProperty =
-        DependencyProperty.Register(nameof(Value), typeof(double), typeof(StudioFaderSlider),
-            new FrameworkPropertyMetadata(0.75, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    public static readonly DependencyProperty IsMutedProperty =
-        DependencyProperty.Register(nameof(IsMuted), typeof(bool), typeof(StudioFaderSlider),
-            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    public event EventHandler<double>? UserValueChanged;
-
     private bool _isDragging;
-
-    public double Value
-    {
-        get => (double)GetValue(ValueProperty);
-        set => SetValue(ValueProperty, Math.Clamp(value, 0.0, 1.0));
-    }
-
-    public bool IsMuted
-    {
-        get => (bool)GetValue(IsMutedProperty);
-        set => SetValue(IsMutedProperty, value);
-    }
 
     public StudioFaderSlider()
     {
-        Cursor = Cursors.Hand;
+        SetCurrentValue(ValueProperty, 0.75);
         Width = 30;
         Height = 90;
     }
@@ -98,14 +76,14 @@ public sealed class StudioFaderSlider : FrameworkElement
         var next = Math.Clamp(1.0 - (y - padY) / trackH, 0.0, 1.0);
         if (Math.Abs(next - Value) > 0.004)
         {
-            Value = next;
-            UserValueChanged?.Invoke(this, next);
+            SetUserValue(next);
         }
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonDown(e);
+        Focus();
         _isDragging = true;
         CaptureMouse();
         UpdateFromY(e.GetPosition(this).Y);
@@ -118,6 +96,12 @@ public sealed class StudioFaderSlider : FrameworkElement
         if (!_isDragging) return;
         UpdateFromY(e.GetPosition(this).Y);
         e.Handled = true;
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        _isDragging = false;
+        base.OnLostMouseCapture(e);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
@@ -135,8 +119,7 @@ public sealed class StudioFaderSlider : FrameworkElement
     {
         base.OnMouseWheel(e);
         var next = Math.Clamp(Value + (e.Delta > 0 ? 0.05 : -0.05), 0.0, 1.0);
-        Value = next;
-        UserValueChanged?.Invoke(this, next);
+        SetUserValue(next);
         e.Handled = true;
     }
 }

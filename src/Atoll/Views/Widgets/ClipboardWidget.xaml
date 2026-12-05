@@ -3,6 +3,23 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Atoll.Controls"
              FontFamily="{StaticResource UiFont}">
+    <UserControl.Resources>
+        <Style x:Key="ClipboardTileButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" Background="Transparent" BorderThickness="1" CornerRadius="10" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <Grid Margin="16,12,16,10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" MinHeight="36" />
@@ -18,7 +35,7 @@
             <TextBox x:Name="SearchBox"
                      Grid.Column="0"
                      Style="{StaticResource IslandSearchBox}"
-                     Tag="Search clipboard"
+                     AutomationProperties.Name="Search clipboard" Tag="Search clipboard"
                      TextChanged="OnSearchChanged" />
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0">
@@ -46,16 +63,20 @@
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       Margin="0,2,6,0">
-            <Grid x:Name="MasonryGrid">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="MasonryCol0" Width="*" />
-                    <ColumnDefinition x:Name="MasonryCol1" Width="*" />
-                    <ColumnDefinition x:Name="MasonryCol2" Width="*" />
-                </Grid.ColumnDefinitions>
-                <StackPanel x:Name="Col0" Grid.Column="0" Margin="0,0,4,0" />
-                <StackPanel x:Name="Col1" Grid.Column="1" Margin="3,0,3,0" />
-                <StackPanel x:Name="Col2" Grid.Column="2" Margin="4,0,0,0" />
-            </Grid>
+            <StackPanel>
+                <Grid x:Name="MasonryGrid">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="MasonryCol0" Width="*" />
+                        <ColumnDefinition x:Name="MasonryCol1" Width="*" />
+                        <ColumnDefinition x:Name="MasonryCol2" Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel x:Name="Col0" Grid.Column="0" Margin="0,0,4,0" />
+                    <StackPanel x:Name="Col1" Grid.Column="1" Margin="3,0,3,0" />
+                    <StackPanel x:Name="Col2" Grid.Column="2" Margin="4,0,0,0" />
+                </Grid>
+                <Button x:Name="MoreClips" Style="{StaticResource IslandSegmentedTab}" HorizontalAlignment="Center"
+                        Content="Show more clips" Click="OnMoreClips" Visibility="Collapsed" />
+            </StackPanel>
         </ScrollViewer>
 
         <StackPanel x:Name="EmptyStatePanel"

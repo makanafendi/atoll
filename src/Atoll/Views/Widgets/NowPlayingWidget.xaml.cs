@@ -36,8 +36,13 @@ public partial class NowPlayingWidget : UserControl, IWidgetEscapeHandler
         _progressTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _progressTimer.Tick += (_, _) => UpdateProgressBarOnly();
 
-        _media.StateChanged += (_, info) => Dispatcher.BeginInvoke(() => Render(info));
-        _settings.SettingsChanged += (_, _) => Dispatcher.BeginInvoke(() => UpdateAdaptiveGlow(_media.Current.Thumbnail, _media.Current.AccentColor, force: true));
+        _media.StateChanged += (_, info) => Dispatcher.BeginInvoke(() => { if (IsVisible) Render(info); });
+        _settings.SettingsChanged += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            if (!IsVisible) return;
+            UpdateAdaptiveGlow(_media.Current.Thumbnail, _media.Current.AccentColor, force: true);
+            RefreshMarquee();
+        });
 
         IsVisibleChanged += (_, _) =>
         {
@@ -74,6 +79,13 @@ public partial class NowPlayingWidget : UserControl, IWidgetEscapeHandler
         if (TitleText.Text != nextTitle)
         {
             TitleText.Text = nextTitle;
+            if (AnimationsEnabled)
+            {
+                TitleViewport.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(240))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                });
+            }
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RefreshMarquee);
         }
 
@@ -81,7 +93,18 @@ public partial class NowPlayingWidget : UserControl, IWidgetEscapeHandler
             ? (string.IsNullOrWhiteSpace(info.Artist) ? info.SourceAppDisplayName : info.Artist)
             : "Play audio in Spotify, Chrome, or any Windows app";
 
-        AlbumArtImage.Source = info.Thumbnail;
+        if (!ReferenceEquals(AlbumArtImage.Source, info.Thumbnail))
+        {
+            var hadArt = AlbumArtImage.Source is not null;
+            AlbumArtImage.Source = info.Thumbnail;
+            if (hadArt && info.Thumbnail is not null && AnimationsEnabled)
+            {
+                AlbumArtImage.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(300))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                });
+            }
+        }
         FallbackArtGlyph.Visibility = info.Thumbnail is null ? Visibility.Visible : Visibility.Collapsed;
         UpdateAdaptiveGlow(info.Thumbnail, info.AccentColor, force: false);
 
@@ -250,6 +273,8 @@ public partial class NowPlayingWidget : UserControl, IWidgetEscapeHandler
 
     private void OnTitleViewportSizeChanged(object sender, SizeChangedEventArgs e) => RefreshMarquee();
 
+    private bool AnimationsEnabled => _settings.Current.RespectWindowsAnimations && NativeMethods.AreWindowsAnimationsEnabled();
+
     private void StopMarquee()
     {
         TitleMarqueeTransform.BeginAnimation(TranslateTransform.XProperty, null);
@@ -259,7 +284,7 @@ public partial class NowPlayingWidget : UserControl, IWidgetEscapeHandler
     private void RefreshMarquee()
     {
         StopMarquee();
-        if (!IsVisible) return;
+        if (!IsVisible || !AnimationsEnabled) return;
         double viewportW = TitleViewport.ActualWidth;
         double textW = TitleText.ActualWidth;
         if (viewportW <= 10 || textW <= viewportW + 4) return;

@@ -4,7 +4,7 @@
         xmlns:controls="clr-namespace:Atoll.Controls"
         Title="Atoll"
         Width="700"
-        Height="310"
+        Height="340"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -21,6 +21,7 @@
         FontFamily="{StaticResource UiFont}">
     <Grid x:Name="RootCanvas" Background="Transparent">
         <controls:IslandChrome x:Name="Chrome"
+                               LostMouseCapture="OnIslandLostCapture"
                                Fill="{DynamicResource IslandSurfaceBrush}"
                                Stroke="{DynamicResource IslandRimBrush}"
                                HorizontalAlignment="Stretch"
@@ -95,7 +96,13 @@
               MouseLeave="OnIslandMouseLeave"
               MouseWheel="OnIslandMouseWheel">
 
-            <Grid x:Name="ClosedPillView" Margin="12,0,12,0" VerticalAlignment="Center">
+            <Grid x:Name="ClosedPillView" Margin="12,0,12,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform>
+                    <TransformGroup>
+                        <ScaleTransform x:Name="ClosedPillScale" ScaleX="1" ScaleY="1" />
+                        <TranslateTransform x:Name="ClosedPillShift" X="0" Y="0" />
+                    </TransformGroup>
+                </Grid.RenderTransform>
                 <TextBlock x:Name="ClosedClockText"
                            Text="12:00 PM"
                            Foreground="#DCDCE2"
@@ -255,10 +262,16 @@
                 </Grid>
             </Grid>
 
-            <Grid x:Name="ExpandedView" Visibility="Collapsed" Opacity="0">
+            <Grid x:Name="ExpandedView" Visibility="Collapsed" Opacity="0" RenderTransformOrigin="0.5,0">
                 <Grid.LayoutTransform>
                     <ScaleTransform x:Name="ExpandedContentScale" ScaleX="1" ScaleY="1" />
                 </Grid.LayoutTransform>
+                <Grid.RenderTransform>
+                    <TransformGroup>
+                        <ScaleTransform x:Name="ExpandedMotionScale" ScaleX="1" ScaleY="1" />
+                        <TranslateTransform x:Name="ExpandedMotionShift" X="0" Y="0" />
+                    </TransformGroup>
+                </Grid.RenderTransform>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
@@ -270,7 +283,11 @@
                         <ColumnDefinition x:Name="DotsColDef" Width="22" />
                     </Grid.ColumnDefinitions>
 
-                    <ContentControl x:Name="ActiveWidgetPresenter" Grid.Column="0" />
+                    <ContentControl x:Name="ActiveWidgetPresenter" Grid.Column="0">
+                        <ContentControl.RenderTransform>
+                            <TranslateTransform x:Name="WidgetSlideTransform" />
+                        </ContentControl.RenderTransform>
+                    </ContentControl>
 
                     <Border x:Name="SwitchPillBorder"
                             Grid.Column="0"
@@ -284,7 +301,11 @@
                             BorderThickness="1"
                             Opacity="0"
                             IsHitTestVisible="False"
+                            RenderTransformOrigin="0.5,0"
                             Panel.ZIndex="20">
+                        <Border.RenderTransform>
+                            <TranslateTransform x:Name="SwitchPillShift" X="0" Y="0" />
+                        </Border.RenderTransform>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <controls:SymbolIcon x:Name="SwitchPillGlyph"
                                                  Glyph="&#xE823;"
@@ -301,11 +322,16 @@
                         </StackPanel>
                     </Border>
 
-                    <StackPanel x:Name="WidgetDotsPanel"
-                                Grid.Column="1"
-                                VerticalAlignment="Center"
-                                HorizontalAlignment="Center"
-                                Margin="0,0,8,0" />
+                    <Grid x:Name="WidgetDotRail" Grid.Column="1" VerticalAlignment="Center" Margin="0,0,3,0">
+                        <StackPanel x:Name="WidgetDotsPanel" />
+                        <Border Width="5" Height="11" Margin="0,3,0,0" CornerRadius="2.5"
+                                Background="{DynamicResource AccentBrush}" VerticalAlignment="Top"
+                                HorizontalAlignment="Center" IsHitTestVisible="False">
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="DotIndicatorShift" />
+                            </Border.RenderTransform>
+                        </Border>
+                    </Grid>
                 </Grid>
 
                 <Border x:Name="BottomIconStripBar"
@@ -314,9 +340,23 @@
                         BorderBrush="#14FFFFFF"
                         BorderThickness="0,1,0,0"
                         Padding="12,6,12,8">
-                    <StackPanel x:Name="BottomIconStripPanel"
-                                Orientation="Horizontal"
-                                HorizontalAlignment="Center" />
+                    <Grid HorizontalAlignment="Center">
+                        <Border x:Name="BottomIconStripIndicator"
+                                Width="34"
+                                Height="28"
+                                CornerRadius="8"
+                                Background="#26FFFFFF"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                IsHitTestVisible="False">
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="BottomStripIndicatorX" X="2" Y="0" />
+                            </Border.RenderTransform>
+                        </Border>
+                        <StackPanel x:Name="BottomIconStripPanel"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Center" />
+                    </Grid>
                 </Border>
             </Grid>
         </Grid>
@@ -329,6 +369,7 @@
                 Background="Transparent"
                 Cursor="Hand"
                 Visibility="Collapsed"
+                LostMouseCapture="OnIslandLostCapture"
                 MouseLeftButtonDown="OnBumpMouseDown"
                 MouseMove="OnIslandMouseMove"
                 MouseLeftButtonUp="OnIslandMouseUp"

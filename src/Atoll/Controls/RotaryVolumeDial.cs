@@ -4,44 +4,17 @@ using System.Windows.Media;
 
 namespace Atoll.Controls;
 
-public sealed class RotaryVolumeDial : FrameworkElement
+public sealed class RotaryVolumeDial : VolumeLevelControl
 {
-    public static readonly DependencyProperty ValueProperty =
-        DependencyProperty.Register(nameof(Value), typeof(double), typeof(RotaryVolumeDial),
-            new FrameworkPropertyMetadata(0.7, FrameworkPropertyMetadataOptions.AffectsRender, OnValueChanged));
-
-    public static readonly DependencyProperty IsMutedProperty =
-        DependencyProperty.Register(nameof(IsMuted), typeof(bool), typeof(RotaryVolumeDial),
-            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    public event EventHandler<double>? UserValueChanged;
-
     private bool _isDragging;
     private Point _dragStart;
     private double _dragStartValue;
 
-    public double Value
-    {
-        get => (double)GetValue(ValueProperty);
-        set => SetValue(ValueProperty, Math.Clamp(value, 0.0, 1.0));
-    }
-
-    public bool IsMuted
-    {
-        get => (bool)GetValue(IsMutedProperty);
-        set => SetValue(IsMutedProperty, value);
-    }
-
     public RotaryVolumeDial()
     {
-        Cursor = Cursors.Hand;
+        SetCurrentValue(ValueProperty, 0.7);
         Width = 96;
         Height = 96;
-    }
-
-    private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is RotaryVolumeDial dial) dial.InvalidateVisual();
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -124,6 +97,7 @@ public sealed class RotaryVolumeDial : FrameworkElement
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonDown(e);
+        Focus();
         _isDragging = true;
         _dragStart = e.GetPosition(this);
         _dragStartValue = Value;
@@ -141,10 +115,15 @@ public sealed class RotaryVolumeDial : FrameworkElement
         var next = Math.Clamp(_dragStartValue + (deltaY + deltaX) / 110.0, 0.0, 1.0);
         if (Math.Abs(next - Value) > 0.004)
         {
-            Value = next;
-            UserValueChanged?.Invoke(this, next);
+            SetUserValue(next);
         }
         e.Handled = true;
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        _isDragging = false;
+        base.OnLostMouseCapture(e);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
@@ -163,8 +142,7 @@ public sealed class RotaryVolumeDial : FrameworkElement
         base.OnMouseWheel(e);
         var step = e.Delta > 0 ? 0.04 : -0.04;
         var next = Math.Clamp(Value + step, 0.0, 1.0);
-        Value = next;
-        UserValueChanged?.Invoke(this, next);
+        SetUserValue(next);
         e.Handled = true;
     }
 }

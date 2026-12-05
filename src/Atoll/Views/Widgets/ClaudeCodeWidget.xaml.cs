@@ -22,8 +22,8 @@ public partial class ClaudeCodeWidget : UserControl, IWidgetEscapeHandler
         _claude = claude;
         _settings = settings;
 
-        _claude.SessionsChanged += (_, _) => Dispatcher.BeginInvoke(Render);
-        _settings.SettingsChanged += (_, _) => Dispatcher.BeginInvoke(Render);
+        _claude.SessionsChanged += (_, _) => Dispatcher.BeginInvoke(() => { if (IsVisible) Render(); });
+        _settings.SettingsChanged += (_, _) => Dispatcher.BeginInvoke(() => { if (IsVisible) Render(); });
 
         IsVisibleChanged += (_, _) =>
         {

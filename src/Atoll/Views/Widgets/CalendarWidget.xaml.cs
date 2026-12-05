@@ -8,7 +8,7 @@ using Atoll.Services;
 
 namespace Atoll.Views.Widgets;
 
-public partial class CalendarWidget : UserControl, IWidgetEscapeHandler
+public partial class CalendarWidget : UserControl, IWidgetEscapeHandler, IWidgetEntrance
 {
     private readonly CalendarService _calendar;
     private int _selectedOffsetMinutes = 30;
@@ -19,7 +19,7 @@ public partial class CalendarWidget : UserControl, IWidgetEscapeHandler
     {
         InitializeComponent();
         _calendar = calendar;
-        _calendar.EventsChanged += (_, _) => Dispatcher.BeginInvoke(Render);
+        _calendar.EventsChanged += (_, _) => Dispatcher.BeginInvoke(() => { if (IsVisible) Render(); });
 
         IsVisibleChanged += (_, _) =>
         {
@@ -40,6 +40,9 @@ public partial class CalendarWidget : UserControl, IWidgetEscapeHandler
         }
         return false;
     }
+
+    public void PlayEntrance() =>
+        Atoll.Controls.Motion.StaggerIn(EventsStack.Children.Cast<UIElement>().ToList(), stepMs: 24);
 
     private void Render()
     {

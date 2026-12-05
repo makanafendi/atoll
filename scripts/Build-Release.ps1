@@ -27,7 +27,7 @@ if (-not $iscc) {
 }
 
 $version = ([regex]::Match((Get-Content -Raw $ProjPath), '<Version>([^<]+)</Version>')).Groups[1].Value
-if ([string]::IsNullOrWhiteSpace($version)) { $version = "1.0.0" }
+if ([string]::IsNullOrWhiteSpace($version)) { throw "Missing release version in $ProjPath." }
 $iss = Join-Path $RepoRoot "packaging\Atoll.iss"
 Write-Host "Building Atoll Setup..." -ForegroundColor Cyan
 & $iscc "/DAppVersion=$version" $iss

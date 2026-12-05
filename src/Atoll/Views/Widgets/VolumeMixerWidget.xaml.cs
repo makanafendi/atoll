@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -25,7 +26,7 @@ public partial class VolumeMixerWidget : UserControl, IWidgetEscapeHandler
 
         _audio.MasterVolumeChanged += (_, data) => Dispatcher.BeginInvoke(() =>
         {
-            if (!_isMicMode)
+            if (IsVisible && !_isMicMode)
             {
                 MasterDial.Value = data.Volume;
                 MasterDial.IsMuted = data.Muted;
@@ -58,6 +59,7 @@ public partial class VolumeMixerWidget : UserControl, IWidgetEscapeHandler
     public void RefreshMixer()
     {
         var sessions = _audio.GetActiveSessions();
+        AutomationProperties.SetName(MasterDial, _isMicMode ? "Microphone volume" : "Master output volume");
         ActiveDeviceText.Text = _isMicMode ? _audio.ActiveMicName : _audio.ActiveOutputName;
 
         if (_isMicMode)
@@ -110,6 +112,7 @@ public partial class VolumeMixerWidget : UserControl, IWidgetEscapeHandler
                 HorizontalAlignment = HorizontalAlignment.Center
             };
 
+            AutomationProperties.SetName(fader, $"{session.DisplayName} volume");
             fader.UserValueChanged += (_, val) =>
             {
                 session.Volume = (float)val;

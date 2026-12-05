@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Forms;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using Atoll.Assets;
 using Atoll.Controls;
 using Atoll.Models;
@@ -65,6 +66,7 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         Icon = AtollIcon.CreateWindowIcon();
         SourceInitialized += (_, _) => NativeMethods.EnableDarkTitleBar(this);
+        Loaded += (_, _) => PlayOpenAnimation();
         _settings = settings;
         _fullscreen = fullscreen;
         _notifications = notifications;
@@ -88,6 +90,23 @@ public partial class SettingsWindow : Window
             UpdateNotesBody.Text = string.Join("  ·  ", UpdateService.SessionNotes);
         }
         _loading = false;
+    }
+
+    private void PlayOpenAnimation()
+    {
+        if (Content is not UIElement root) return;
+        if (!_settings.Current.RespectWindowsAnimations || !NativeMethods.AreWindowsAnimationsEnabled()) return;
+
+        var shift = new TranslateTransform(0, 14);
+        root.RenderTransform = shift;
+        root.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
+        shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(14.0, 0.0, TimeSpan.FromMilliseconds(320))
+        {
+            EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.2 }
+        });
     }
 
     internal void ShowUpdatePreview(string version)
@@ -527,7 +546,7 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void SwitchPage(string tag)
+    private void SwitchPage(string tag, bool animate = false)
     {
         PageAppearance.Visibility = tag == "Appearance" ? Visibility.Visible : Visibility.Collapsed;
         PageInteractions.Visibility = tag == "Interactions" ? Visibility.Visible : Visibility.Collapsed;
@@ -542,6 +561,20 @@ public partial class SettingsWindow : Window
         HighlightNav(NavClockFocus, tag == "ClockFocus");
         HighlightNav(NavSounds, tag == "Sounds");
         HighlightNav(NavIntegrations, tag == "Integrations");
+
+        if (animate && _settings.Current.RespectWindowsAnimations && NativeMethods.AreWindowsAnimationsEnabled())
+        {
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            SettingsPagesHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+            SettingsPageShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8.0, 0.0, TimeSpan.FromMilliseconds(195)) { EasingFunction = ease });
+        }
+        else
+        {
+            SettingsPagesHost.BeginAnimation(OpacityProperty, null);
+            SettingsPageShift.BeginAnimation(TranslateTransform.YProperty, null);
+            SettingsPagesHost.Opacity = 1.0;
+            SettingsPageShift.Y = 0;
+        }
     }
 
     private static readonly SolidColorBrush CityLabelBrush = Freeze(Color.FromRgb(224, 224, 232));
@@ -569,7 +602,7 @@ public partial class SettingsWindow : Window
     {
         if (sender is Button b && b.Tag is string tag)
         {
-            SwitchPage(tag);
+            SwitchPage(tag, animate: true);
             ContentScroller.ScrollToTop();
             if (tag == "Integrations")
                 RefreshIntegrationPanels();

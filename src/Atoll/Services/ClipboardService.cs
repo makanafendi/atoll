@@ -25,11 +25,10 @@ public sealed class ClipboardService : IDisposable
     private readonly List<ClipboardEntry> _entries = [];
     private HwndSource? _hwndSource;
     private IntPtr _hwnd;
-    private bool _suppressNextCapture;
-    private DateTimeOffset _lastCaptureUtc = DateTimeOffset.MinValue;
+    private uint? _lastCapturedSequence;
 
     public IReadOnlyList<ClipboardEntry> Entries => _entries;
-    public bool IsPaused { get; private set; }
+    public bool IsPaused => !_settings.Current.ClipboardCaptureEnabled;
 
     public event EventHandler? HistoryChanged;
     public event EventHandler<ClipboardEntry>? ItemCopied;
@@ -40,7 +39,6 @@ public sealed class ClipboardService : IDisposable
         _storePath = Path.Combine(settings.DataDirectory, "clipboard.json");
         _imagesDir = Path.Combine(settings.DataDirectory, "clip-images");
         Directory.CreateDirectory(_imagesDir);
-        IsPaused = !settings.Current.ClipboardCaptureEnabled;
         Load();
     }
 
@@ -66,11 +64,6 @@ public sealed class ClipboardService : IDisposable
     {
         if (msg == NativeMethods.WM_CLIPBOARDUPDATE)
         {
-            if (_suppressNextCapture)
-            {
-                _suppressNextCapture = false;
-                return IntPtr.Zero;
-            }
             if (!IsPaused)
             {
                 Application.Current?.Dispatcher.BeginInvoke(
@@ -84,8 +77,8 @@ public sealed class ClipboardService : IDisposable
     private void CaptureCurrentClipboard(bool silent = false)
     {
         if (IsPaused) return;
-        if ((DateTimeOffset.UtcNow - _lastCaptureUtc).TotalMilliseconds < 180) return;
-        _lastCaptureUtc = DateTimeOffset.UtcNow;
+        var sequence = NativeMethods.GetClipboardSequenceNumber();
+        if (sequence != 0 && sequence == _lastCapturedSequence) return;
 
         try
         {
@@ -121,26 +114,18 @@ public sealed class ClipboardService : IDisposable
             }
             else if (Clipboard.ContainsText())
             {
-                var text = Clipboard.GetText()?.Trim();
-                if (!string.IsNullOrWhiteSpace(text))
-                {
-                    var kind = LooksLikeUrl(text) ? ClipboardItemKind.Link : ClipboardItemKind.Text;
-                    entry = new ClipboardEntry
-                    {
-                        Kind = kind,
-                        TextContent = text.Length > 12000 ? text[..12000] : text,
-                        ContentHash = ComputeSha256("TXT:" + text),
-                        CopiedAt = DateTimeOffset.Now
-                    };
-                }
+                entry = CreateTextEntry(Clipboard.GetText());
             }
 
             if (entry is null) return;
+            _lastCapturedSequence = sequence;
 
             var existing = _entries.FirstOrDefault(e => e.ContentHash == entry.ContentHash);
             if (existing is not null)
             {
                 existing.CopiedAt = DateTimeOffset.Now;
+                if (entry.Kind is ClipboardItemKind.Text or ClipboardItemKind.Link)
+                    existing.TextContent = entry.TextContent;
                 if (!string.IsNullOrEmpty(entry.ImageFilePath) &&
                     entry.ImageFilePath != existing.ImageFilePath &&
                     File.Exists(entry.ImageFilePath))
@@ -198,52 +183,70 @@ public sealed class ClipboardService : IDisposable
         }
     }
 
-    public void CopyEntryToClipboard(ClipboardEntry entry)
+    internal static ClipboardEntry? CreateTextEntry(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        return new ClipboardEntry
+        {
+            Kind = LooksLikeUrl(text.Trim()) ? ClipboardItemKind.Link : ClipboardItemKind.Text,
+            TextContent = text,
+            ContentHash = ComputeSha256("TXT:" + text),
+            CopiedAt = DateTimeOffset.Now
+        };
+    }
+
+    public bool CopyEntryToClipboard(ClipboardEntry entry) =>
+        CopyEntryToClipboard(entry, data => Clipboard.SetDataObject(data, true));
+
+    internal bool CopyEntryToClipboard(ClipboardEntry entry, Action<DataObject> publish)
     {
         try
         {
-            _suppressNextCapture = true;
+            var data = new DataObject();
             switch (entry.Kind)
             {
-                case ClipboardItemKind.Image when !string.IsNullOrEmpty(entry.ImageFilePath) && File.Exists(entry.ImageFilePath):
+                case ClipboardItemKind.Image:
+                    if (string.IsNullOrEmpty(entry.ImageFilePath) || !File.Exists(entry.ImageFilePath)) return false;
                     var bmp = new BitmapImage();
                     bmp.BeginInit();
                     bmp.CacheOption = BitmapCacheOption.OnLoad;
                     bmp.UriSource = new Uri(entry.ImageFilePath);
                     bmp.EndInit();
                     bmp.Freeze();
-                    Clipboard.SetImage(bmp);
+                    data.SetImage(bmp);
                     break;
 
-                case ClipboardItemKind.Files when entry.FilePaths.Count > 0:
+                case ClipboardItemKind.Files:
                     var col = new StringCollection();
                     foreach (var fp in entry.FilePaths)
                         if (File.Exists(fp) || Directory.Exists(fp)) col.Add(fp);
-                    if (col.Count > 0) Clipboard.SetFileDropList(col);
-                    else Clipboard.SetText(entry.TextContent);
+                    if (col.Count == 0) return false;
+                    data.SetFileDropList(col);
                     break;
 
                 default:
-                    Clipboard.SetText(entry.TextContent);
+                    data.SetText(entry.TextContent);
                     break;
             }
 
-            entry.CopiedAt = DateTimeOffset.Now;
-            SortEntries();
-            Save();
-            HistoryChanged?.Invoke(this, EventArgs.Empty);
-            ItemCopied?.Invoke(this, entry);
+            publish(data);
+            _lastCapturedSequence = NativeMethods.GetClipboardSequenceNumber();
         }
         catch
         {
-            _suppressNextCapture = false;
+            return false;
         }
+        entry.CopiedAt = DateTimeOffset.Now;
+        SortEntries();
+        Save();
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        ItemCopied?.Invoke(this, entry);
+        return true;
     }
 
     public void TogglePause()
     {
-        IsPaused = !IsPaused;
-        _settings.Current.ClipboardCaptureEnabled = !IsPaused;
+        _settings.Current.ClipboardCaptureEnabled = IsPaused;
         _settings.Save();
         HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -290,9 +293,15 @@ public sealed class ClipboardService : IDisposable
 
     private void CleanupImageIfUnused(ClipboardEntry entry)
     {
-        if (string.IsNullOrEmpty(entry.ImageFilePath)) return;
-        if (_entries.Any(e => e.ImageFilePath == entry.ImageFilePath)) return;
-        try { if (File.Exists(entry.ImageFilePath)) File.Delete(entry.ImageFilePath); } catch { }
+        if (entry.Kind != ClipboardItemKind.Image || string.IsNullOrEmpty(entry.ImageFilePath)) return;
+        try
+        {
+            var image = Path.GetFullPath(entry.ImageFilePath);
+            if (!string.Equals(Path.GetDirectoryName(image), _imagesDir, StringComparison.OrdinalIgnoreCase)) return;
+            if (_entries.Any(e => string.Equals(e.ImageFilePath, image, StringComparison.OrdinalIgnoreCase))) return;
+            File.Delete(image);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
     }
 
     private void SortEntries()
@@ -314,9 +323,15 @@ public sealed class ClipboardService : IDisposable
                 if (loaded is not null)
                 {
                     _entries.Clear();
-                    _entries.AddRange(loaded.Where(e =>
-                        e.Kind != ClipboardItemKind.Image ||
-                        (!string.IsNullOrEmpty(e.ImageFilePath) && File.Exists(e.ImageFilePath))));
+                    foreach (var entry in loaded)
+                    {
+                        if (entry is null || !Enum.IsDefined(entry.Kind)) continue;
+                        if (entry.Kind == ClipboardItemKind.Image && !File.Exists(entry.ImageFilePath)) continue;
+                        entry.TextContent ??= "";
+                        entry.FilePaths ??= [];
+                        entry.FilePaths.RemoveAll(string.IsNullOrWhiteSpace);
+                        _entries.Add(entry);
+                    }
                     SortEntries();
                 }
             }

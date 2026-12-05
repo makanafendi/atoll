@@ -57,6 +57,14 @@ public sealed class IslandChrome : FrameworkElement
         }
     }
 
+    public Geometry BuildContentClipGeometry()
+    {
+        var w = Math.Max(36.0, BodyWidth);
+        var h = Math.Max(4.0, BodyHeight);
+        var fp = Math.Clamp(FloatProgress, 0.0, 1.0);
+        return BuildIslandGeometry(0.5, w - 0.5, 0.5, h - 0.5, fp, out _, clipToBody: true);
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
@@ -65,114 +73,46 @@ public sealed class IslandChrome : FrameworkElement
         var w = Math.Max(36.0, BodyWidth);
         var h = Math.Max(4.0, BodyHeight);
         var fp = Math.Clamp(FloatProgress, 0.0, 1.0);
-        var topY = Math.Max(0.0, TopOffset);
-        var cx = ActualWidth / 2.0;
-        var x0 = cx - w / 2.0;
-        var x1 = cx + w / 2.0;
-        var y1 = topY + h;
+        var x0 = (ActualWidth - w) / 2;
+        var y0 = Math.Max(0, TopOffset);
+        var geometry = BuildIslandGeometry(x0, x0 + w, y0, y0 + h, fp, out var top);
+        var pen = Stroke is not null && h >= 10 ? new Pen(Stroke, 1.0) : null;
+        dc.DrawGeometry(Fill, pen, geometry);
 
-        var botR = Math.Min(BottomCornerRadius, Math.Min(w / 2.0, h * 0.55));
-        var geometry = BuildIslandGeometry(x0, x1, topY, y1, botR, fp, isClosed: true);
-
-        dc.DrawGeometry(Fill, null, geometry);
-
-        if (Stroke is not null && h >= 10)
+        if (pen is not null && fp > 0)
         {
-            var strokeGeom = fp < 0.35
-                ? BuildIslandGeometry(x0, x1, topY, y1, botR, fp, isClosed: false)
-                : geometry;
-            var pen = new Pen(Stroke, 1.0)
-            {
-                StartLineCap = PenLineCap.Flat,
-                EndLineCap = PenLineCap.Flat,
-                LineJoin = PenLineJoin.Round
-            };
-            pen.Freeze();
-            dc.DrawGeometry(null, pen, strokeGeom);
+            dc.PushOpacity(fp);
+            dc.DrawLine(pen, new Point(x0 + top, y0), new Point(x0 + w - top, y0));
+            dc.Pop();
         }
     }
 
-    private StreamGeometry BuildIslandGeometry(double x0, double x1, double y0, double y1, double botR, double fp, bool isClosed)
+    private StreamGeometry BuildIslandGeometry(double x0, double x1, double y0, double y1,
+        double progress, out double top, bool clipToBody = false)
     {
         var h = y1 - y0;
-        var w = x1 - x0;
-        var geom = new StreamGeometry { FillRule = FillRule.Nonzero };
+        var halfWidth = (x1 - x0) / 2;
+        var pillRadius = Math.Min(BottomCornerRadius, Math.Min(halfWidth, h / 2));
+        var ear = Math.Min(EarRadius, Math.Min(h * 0.65, 22.0));
+        top = -ear + (ear + pillRadius) * progress;
+        var bottom = Math.Min(BottomCornerRadius, Math.Min(halfWidth, h - Math.Abs(top)));
+        if (clipToBody) top = Math.Max(0, top);
 
-        using var ctx = geom.Open();
-
-        if (fp >= 0.98)
+        const double k = 0.55228475;
+        var depth = Math.Abs(top);
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
         {
-            var r = Math.Min(botR, Math.Min(w / 2.0, h / 2.0));
-            const double k = 0.55228475;
-            var rk = r * k;
-
-            ctx.BeginFigure(new Point(x0 + r, y0), true, true);
-            ctx.LineTo(new Point(x1 - r, y0), true, false);
-            ctx.BezierTo(new Point(x1 - r + rk, y0), new Point(x1, y0 + r - rk), new Point(x1, y0 + r), true, false);
-            ctx.LineTo(new Point(x1, y1 - r), true, false);
-            ctx.BezierTo(new Point(x1, y1 - r + rk), new Point(x1 - r + rk, y1), new Point(x1 - r, y1), true, false);
-            ctx.LineTo(new Point(x0 + r, y1), true, false);
-            ctx.BezierTo(new Point(x0 + r - rk, y1), new Point(x0, y1 - r + rk), new Point(x0, y1 - r), true, false);
-            ctx.LineTo(new Point(x0, y0 + r), true, false);
-            ctx.BezierTo(new Point(x0, y0 + r - rk), new Point(x0 + r - rk, y0), new Point(x0 + r, y0), true, false);
+            ctx.BeginFigure(new Point(x0 + top, y0), true, false);
+            ctx.BezierTo(new Point(x0 + top * (1 - k), y0), new Point(x0, y0 + depth * (1 - k)), new Point(x0, y0 + depth), true, true);
+            ctx.LineTo(new Point(x0, y1 - bottom), true, true);
+            ctx.BezierTo(new Point(x0, y1 - bottom * (1 - k)), new Point(x0 + bottom * (1 - k), y1), new Point(x0 + bottom, y1), true, true);
+            ctx.LineTo(new Point(x1 - bottom, y1), true, true);
+            ctx.BezierTo(new Point(x1 - bottom * (1 - k), y1), new Point(x1, y1 - bottom * (1 - k)), new Point(x1, y1 - bottom), true, true);
+            ctx.LineTo(new Point(x1, y0 + depth), true, true);
+            ctx.BezierTo(new Point(x1, y0 + depth * (1 - k)), new Point(x1 - top * (1 - k), y0), new Point(x1 - top, y0), true, true);
         }
-        else
-        {
-            var ear = Math.Min(EarRadius, Math.Min(h * 0.65, 22.0)) * (1.0 - fp);
-            var topConvR = Math.Min(botR, Math.Min(w / 2.0, h / 2.0)) * fp;
-            var actualBotR = Math.Min(botR, Math.Min(w / 2.0, Math.Max(2.0, h - Math.Max(ear, topConvR) * 0.45)));
-            const double k = 0.55228475;
-            var bk = actualBotR * k;
-
-            if (fp < 0.35)
-            {
-                var ek = ear * 0.58;
-                ctx.BeginFigure(new Point(x0 - ear, y0), isClosed, isClosed);
-                ctx.BezierTo(
-                    new Point(x0 - ear + ek, y0),
-                    new Point(x0, y0 + ear - ek),
-                    new Point(x0, y0 + ear),
-                    true, false);
-
-                ctx.LineTo(new Point(x0, y1 - actualBotR), true, false);
-                ctx.BezierTo(
-                    new Point(x0, y1 - actualBotR + bk),
-                    new Point(x0 + actualBotR - bk, y1),
-                    new Point(x0 + actualBotR, y1),
-                    true, false);
-
-                ctx.LineTo(new Point(x1 - actualBotR, y1), true, false);
-                ctx.BezierTo(
-                    new Point(x1 - actualBotR + bk, y1),
-                    new Point(x1, y1 - actualBotR + bk),
-                    new Point(x1, y1 - actualBotR),
-                    true, false);
-
-                ctx.LineTo(new Point(x1, y0 + ear), true, false);
-                ctx.BezierTo(
-                    new Point(x1, y0 + ear - ek),
-                    new Point(x1 + ear - ek, y0),
-                    new Point(x1 + ear, y0),
-                    true, false);
-            }
-            else
-            {
-                var t = (fp - 0.35) / 0.65;
-                var tr = Math.Min(actualBotR, h / 2.0) * t;
-                var tk = tr * k;
-                ctx.BeginFigure(new Point(x0 + tr, y0), true, true);
-                ctx.LineTo(new Point(x1 - tr, y0), true, false);
-                ctx.BezierTo(new Point(x1 - tr + tk, y0), new Point(x1, y0 + tr - tk), new Point(x1, y0 + tr), true, false);
-                ctx.LineTo(new Point(x1, y1 - actualBotR), true, false);
-                ctx.BezierTo(new Point(x1, y1 - actualBotR + bk), new Point(x1 - actualBotR + bk, y1), new Point(x1 - actualBotR, y1), true, false);
-                ctx.LineTo(new Point(x0 + actualBotR, y1), true, false);
-                ctx.BezierTo(new Point(x0 + actualBotR - bk, y1), new Point(x0, y1 - actualBotR + bk), new Point(x0, y1 - actualBotR), true, false);
-                ctx.LineTo(new Point(x0, y0 + tr), true, false);
-                ctx.BezierTo(new Point(x0, y0 + tr - tk), new Point(x0 + tr - tk, y0), new Point(x0 + tr, y0), true, false);
-            }
-        }
-
-        geom.Freeze();
-        return geom;
+        geometry.Freeze();
+        return geometry;
     }
 }

@@ -186,23 +186,18 @@ public static class UpdateService
     private static bool TryLaunchReplace(string package, IReadOnlyList<string> notes)
     {
         var installDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var exe = Environment.ProcessPath ?? Path.Combine(installDir, "Atoll.exe");
-        var script = Path.Combine(Path.GetTempPath(), "atoll-update.ps1");
-        File.WriteAllText(Path.Combine(installDir, "pending-notes.txt"), string.Join("|", notes));
-        File.WriteAllText(script, $$"""
-            $ErrorActionPreference = 'SilentlyContinue'
-            Wait-Process -Id {{Environment.ProcessId}} -Timeout 40
-            Copy-Item -LiteralPath '{{package}}\*' -Destination '{{installDir}}' -Recurse -Force
-            Start-Process -FilePath '{{exe}}'
-            """);
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = "powershell.exe",
-            Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\"",
-            UseShellExecute = false,
-            CreateNoWindow = true
-        });
-        return true;
+        if (!File.Exists(Path.Combine(package, "Atoll.exe"))) return false;
+
+        var helperPath = Path.Combine(installDir, "Apply-Update.ps1");
+        if (!File.Exists(helperPath)) return false;
+        var start = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
+        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                     "-File", helperPath, "-Package", package, "-InstallDir", installDir,
+                     "-ParentId", Environment.ProcessId.ToString() })
+            start.ArgumentList.Add(argument);
+        start.Environment["ATOLL_UPDATE_NOTES"] = string.Join("|", notes);
+        using var helper = Process.Start(start);
+        return helper is not null;
     }
 
     private static bool IsNewer(string candidate, string current)

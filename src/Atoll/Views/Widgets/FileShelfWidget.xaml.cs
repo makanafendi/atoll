@@ -10,7 +10,7 @@ using Atoll.Services;
 
 namespace Atoll.Views.Widgets;
 
-public partial class FileShelfWidget : UserControl
+public partial class FileShelfWidget : UserControl, IWidgetEntrance
 {
     private readonly FileShelfService _shelf;
     private Point _dragStart;
@@ -20,7 +20,7 @@ public partial class FileShelfWidget : UserControl
     {
         InitializeComponent();
         _shelf = shelf;
-        _shelf.ShelfChanged += (_, _) => Dispatcher.BeginInvoke(Render);
+        _shelf.ShelfChanged += (_, _) => Dispatcher.BeginInvoke(() => { if (IsVisible) Render(); });
 
         IsVisibleChanged += (_, _) =>
         {
@@ -28,6 +28,9 @@ public partial class FileShelfWidget : UserControl
         };
         Render();
     }
+
+    public void PlayEntrance() =>
+        Atoll.Controls.Motion.StaggerIn(FilesPanel.Children.Cast<UIElement>().ToList());
 
     private void Render()
     {

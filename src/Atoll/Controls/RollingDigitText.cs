@@ -44,7 +44,11 @@ public sealed class RollingDigitText : StackPanel
 
     private static void OnStyleChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RollingDigitText ctrl) ctrl.Rebuild(ctrl.Text, animate: false);
+        if (d is RollingDigitText ctrl)
+        {
+            ctrl.Children.Clear();
+            ctrl.Rebuild(ctrl.Text, animate: false);
+        }
     }
 
     private static void OnTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

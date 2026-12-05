@@ -25,7 +25,6 @@ public partial class SystemStatsWidget : UserControl
         {
             if (IsVisible)
             {
-                _ = _stats.Sample();
                 Refresh();
                 _timer.Start();
             }

@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
@@ -13,18 +14,25 @@ public partial class FocusTimerWidget : UserControl, IWidgetEscapeHandler
 {
     private readonly FocusTimerService _focus;
     private bool _showingLaps;
+    private FocusMode? _displayedMode;
+    private bool _displayedLaps;
+    private readonly Func<bool> _animationsEnabled;
 
     public event EventHandler? SettingsRequested;
 
-    public FocusTimerWidget(FocusTimerService focus)
+    public FocusTimerWidget(FocusTimerService focus, Func<bool>? animationsEnabled = null)
     {
         InitializeComponent();
         _focus = focus;
+        _animationsEnabled = animationsEnabled ?? NativeMethods.AreWindowsAnimationsEnabled;
 
         IslandInteractionGuard.Attach(NoisePopup);
 
-        _focus.StateChanged += (_, _) => Dispatcher.BeginInvoke(Render);
-        _focus.Tick += (_, _) => Dispatcher.BeginInvoke(RenderReadoutOnly);
+        _focus.StateChanged += (_, _) => Dispatcher.BeginInvoke(() => { if (IsVisible) Render(); });
+        _focus.Tick += (_, _) =>
+        {
+            if (IsVisible && !_showingLaps) RenderReadoutOnly();
+        };
 
         IsVisibleChanged += (_, _) =>
         {
@@ -68,53 +76,65 @@ public partial class FocusTimerWidget : UserControl, IWidgetEscapeHandler
             _ => "Off"
         };
 
-        PhaseBadgePill.Visibility = mode == FocusMode.Pomodoro && _focus.IsBreakPhase ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(NoiseBtn, $"Ambient sound, {NoiseValueText.Text}");
+        PhaseBadgeText.Visibility = mode == FocusMode.Pomodoro && _focus.IsBreakPhase ? Visibility.Visible : Visibility.Collapsed;
 
         bool hasLaps = mode == FocusMode.Stopwatch && _focus.Laps.Count > 0;
         LapsToggleBtn.Visibility = hasLaps ? Visibility.Visible : Visibility.Collapsed;
-        LapsToggleText.Text = _showingLaps ? "Back" : $"Laps ({_focus.Laps.Count})";
-
         if (!hasLaps) _showingLaps = false;
+        LapsToggleText.Text = _showingLaps ? "Back to time" : $"Laps ({_focus.Laps.Count})";
+        AutomationProperties.SetName(LapsToggleBtn, LapsToggleText.Text);
         MainDisplayGrid.Visibility = _showingLaps ? Visibility.Collapsed : Visibility.Visible;
         LapsScroll.Visibility = _showingLaps ? Visibility.Visible : Visibility.Collapsed;
-
         if (_showingLaps) RebuildLaps();
 
-        StyleTab(TabPomodoro, mode == FocusMode.Pomodoro);
-        StyleTab(TabZen, mode == FocusMode.Zen);
-        StyleTab(TabTimer, mode == FocusMode.Timer);
-        StyleTab(TabStopwatch, mode == FocusMode.Stopwatch);
+        if (_displayedMode != mode || _displayedLaps != _showingLaps)
+        {
+            bool forward = _displayedMode == mode ? _showingLaps : mode > _displayedMode.GetValueOrDefault();
+            Motion.RevealPage(TimerPage, PageShift, forward, _displayedMode.HasValue && IsVisible && _animationsEnabled());
+            StyleTab(TabPomodoro, mode == FocusMode.Pomodoro);
+            StyleTab(TabZen, mode == FocusMode.Zen);
+            StyleTab(TabTimer, mode == FocusMode.Timer);
+            StyleTab(TabStopwatch, mode == FocusMode.Stopwatch);
+            _displayedMode = mode;
+            _displayedLaps = _showingLaps;
+        }
 
-        FocusPlayPath.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
-        FocusPausePath.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        RunLabel.Text = running ? "Pause" : _focus.Elapsed > TimeSpan.Zero ? "Resume" : "Start";
+        RunGlyph.Glyph = running ? "\uE769" : "\uE768";
+        AutomationProperties.SetName(StartStopBtn, $"{RunLabel.Text} {mode}");
+        FocusProgressFill.Background = _focus.IsBreakPhase ? Brushes.LightSkyBlue : (Brush)FindResource("AccentGreenBrush");
 
         if (mode == FocusMode.Stopwatch)
         {
             LeftActionBtn.Visibility = running || _focus.Elapsed > TimeSpan.Zero ? Visibility.Visible : Visibility.Hidden;
             LeftActionBtn.Content = running ? "Lap" : "Reset";
-            LeftActionBtn.FontFamily = TryFindResource("UiFont") as FontFamily ?? new FontFamily("Segoe UI");
+            LeftActionBtn.ToolTip = running ? "Record lap" : "Reset stopwatch";
             LeftActionBtn.FontSize = 12.5;
             RightActionBtn.Visibility = Visibility.Hidden;
         }
         else if (running || _focus.Elapsed > TimeSpan.Zero)
         {
             LeftActionBtn.Visibility = Visibility.Visible;
-            LeftActionBtn.Content = SymbolIcon.Create("\uE72C", 16, new SolidColorBrush(Color.FromRgb(210, 210, 218)));
-            LeftActionBtn.FontFamily = TryFindResource("UiFont") as FontFamily ?? new FontFamily("Segoe UI");
-            LeftActionBtn.FontSize = 14;
+            LeftActionBtn.Content = "Reset";
+            LeftActionBtn.ToolTip = "Reset timer";
+            LeftActionBtn.FontSize = 12.5;
             RightActionBtn.Visibility = Visibility.Hidden;
         }
         else
         {
             LeftActionBtn.Visibility = Visibility.Visible;
             LeftActionBtn.Content = "\u2212";
-            LeftActionBtn.FontFamily = TryFindResource("UiFont") as FontFamily ?? new FontFamily("Segoe UI");
             LeftActionBtn.FontSize = 20;
             RightActionBtn.Visibility = Visibility.Visible;
-            RightActionBtn.Content = "+";
-            RightActionBtn.FontSize = 20;
+            var step = mode == FocusMode.Timer ? "1 minute" : "5 minutes";
+            var fineStep = mode == FocusMode.Timer ? "10 seconds" : "1 minute";
+            LeftActionBtn.ToolTip = $"Subtract {step} (Shift for {fineStep})";
+            RightActionBtn.ToolTip = $"Add {step} (Shift for {fineStep})";
         }
 
+        AutomationProperties.SetName(LeftActionBtn, (string)LeftActionBtn.ToolTip);
+        AutomationProperties.SetName(RightActionBtn, RightActionBtn.ToolTip as string ?? "Increase duration");
         RenderReadoutOnly();
     }
 
@@ -122,14 +142,8 @@ public partial class FocusTimerWidget : UserControl, IWidgetEscapeHandler
     {
         var mode = _focus.Mode;
         bool showProgress = mode != FocusMode.Stopwatch && (_focus.IsRunning || _focus.Elapsed > TimeSpan.Zero);
-        FocusProgressTrack.Visibility = showProgress ? Visibility.Visible : Visibility.Collapsed;
-        if (showProgress)
-        {
-            FocusProgressFill.Width = 168.0 * _focus.Progress;
-            FocusProgressFill.Background = new SolidColorBrush(_focus.IsBreakPhase
-                ? Color.FromRgb(90, 200, 250)
-                : Color.FromRgb(48, 209, 88));
-        }
+        FocusProgressTrack.Visibility = showProgress ? Visibility.Visible : Visibility.Hidden;
+        ProgressScale.ScaleX = showProgress ? _focus.Progress : 0;
 
         if (mode == FocusMode.Stopwatch)
         {
@@ -139,22 +153,11 @@ public partial class FocusTimerWidget : UserControl, IWidgetEscapeHandler
             return;
         }
 
-        if (_focus.IsRunning || _focus.Elapsed > TimeSpan.Zero)
+        if (showProgress || mode == FocusMode.Timer)
         {
-            var rem = _focus.Remaining;
-            BigNumberText.FontSize = rem.TotalHours >= 1 ? 40 : 46;
-            BigNumberText.Text = rem.TotalHours >= 1
-                ? $"{(int)rem.TotalHours}:{rem.Minutes:D2}:{rem.Seconds:D2}"
-                : $"{(int)rem.TotalMinutes:D2}:{rem.Seconds:D2}";
-            UnitSuffixText.Visibility = Visibility.Collapsed;
-        }
-        else if (mode == FocusMode.Timer)
-        {
-            var cfg = _focus.ConfiguredDuration;
-            BigNumberText.FontSize = cfg.TotalHours >= 1 ? 42 : 48;
-            BigNumberText.Text = cfg.TotalHours >= 1
-                ? $"{(int)cfg.TotalHours}:{cfg.Minutes:D2}:{cfg.Seconds:D2}"
-                : $"{(int)cfg.TotalMinutes:D2}:{cfg.Seconds:D2}";
+            var duration = showProgress ? _focus.Remaining : _focus.ConfiguredDuration;
+            BigNumberText.FontSize = duration.TotalHours >= 1 ? 40 : 46;
+            BigNumberText.Text = FocusTimerService.FormatCountdown(duration);
             UnitSuffixText.Visibility = Visibility.Collapsed;
         }
         else
@@ -224,6 +227,7 @@ public partial class FocusTimerWidget : UserControl, IWidgetEscapeHandler
 
     private static void StyleTab(Button btn, bool active)
     {
+        AutomationProperties.SetItemStatus(btn, active ? "Selected" : "");
         btn.Background = active ? new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)) : Brushes.Transparent;
         btn.BorderBrush = active ? new SolidColorBrush(Color.FromArgb(34, 255, 255, 255)) : Brushes.Transparent;
         btn.Foreground = new SolidColorBrush(active ? Colors.White : Color.FromRgb(154, 154, 168));
@@ -235,7 +239,8 @@ public partial class FocusTimerWidget : UserControl, IWidgetEscapeHandler
         if (sender is Button b && b.Tag is string tag && Enum.TryParse<FocusMode>(tag, out var mode))
         {
             _showingLaps = false;
-            _focus.SelectMode(mode);
+            if (_focus.Mode == mode) Render();
+            else _focus.SelectMode(mode);
         }
     }
 

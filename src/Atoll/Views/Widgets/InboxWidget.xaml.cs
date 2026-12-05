@@ -8,7 +8,7 @@ using Atoll.Services;
 
 namespace Atoll.Views.Widgets;
 
-public partial class InboxWidget : UserControl
+public partial class InboxWidget : UserControl, IWidgetEntrance
 {
     private readonly NotificationService _notifications;
     private string? _selectedAppKey;
@@ -19,7 +19,7 @@ public partial class InboxWidget : UserControl
     {
         InitializeComponent();
         _notifications = notifications;
-        _notifications.InboxChanged += (_, _) => Dispatcher.BeginInvoke(Render);
+        _notifications.InboxChanged += (_, _) => Dispatcher.BeginInvoke(() => { if (IsVisible) Render(); });
 
         IsVisibleChanged += (_, _) =>
         {
@@ -28,6 +28,9 @@ public partial class InboxWidget : UserControl
 
         Render();
     }
+
+    public void PlayEntrance() =>
+        Atoll.Controls.Motion.StaggerIn(NotificationsPanel.Children.Cast<UIElement>().ToList(), stepMs: 22);
 
     private void Render()
     {

@@ -3,180 +3,114 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Atoll.Controls"
              FontFamily="{StaticResource UiFont}">
-    <Grid Margin="18,10,16,12">
+    <UserControl.Resources>
+        <Style x:Key="TimerModeTab" TargetType="Button" BasedOn="{StaticResource IslandSegmentedTab}">
+            <Setter Property="Focusable" Value="True" />
+            <Setter Property="Padding" Value="9,4" />
+        </Style>
+    </UserControl.Resources>
+    <Grid Margin="16,12,14,12">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" MinHeight="32" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" MinHeight="40" />
+            <RowDefinition Height="34" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0">
-            <Button x:Name="NoiseBtn"
-                    Style="{StaticResource IslandGhostButton}"
-                    Background="#14FFFFFF"
-                    BorderBrush="{DynamicResource CardBorderBrush}"
-                    BorderThickness="1"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    Padding="9,2"
-                    Click="OnNoiseClick">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border HorizontalAlignment="Left" Background="{DynamicResource SubtlePillSurfaceBrush}"
+                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="2">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Noise: " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
-                    <TextBlock x:Name="NoiseValueText" Text="White" Foreground="#F2F2F7" FontSize="11" FontWeight="SemiBold" />
-                    <controls:SymbolIcon Glyph="&#xE70D;" IconSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                    <Button x:Name="TabPomodoro" Style="{StaticResource TimerModeTab}" Content="Pomodoro" Click="OnModeTabClick" Tag="Pomodoro" />
+                    <Button x:Name="TabZen" Style="{StaticResource TimerModeTab}" Content="Zen" Click="OnModeTabClick" Tag="Zen" />
+                    <Button x:Name="TabTimer" Style="{StaticResource TimerModeTab}" Content="Timer" Click="OnModeTabClick" Tag="Timer" />
+                    <Button x:Name="TabStopwatch" Style="{StaticResource TimerModeTab}" Content="Stopwatch" Click="OnModeTabClick" Tag="Stopwatch" />
                 </StackPanel>
-            </Button>
-
-            <Border x:Name="PhaseBadgePill"
-                    Background="#2430D158"
-                    BorderBrush="#4430D158"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="7,2"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Center"
-                    Visibility="Collapsed">
-                <TextBlock x:Name="PhaseBadgeText"
-                           Text="BREAK"
-                           Foreground="#4CE375"
-                           FontSize="9.5"
-                           FontWeight="Bold" />
             </Border>
-
-            <Button x:Name="LapsToggleBtn"
-                    Style="{StaticResource IslandGhostButton}"
-                    Background="#14FFFFFF"
-                    BorderBrush="{DynamicResource CardBorderBrush}"
-                    BorderThickness="1"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Center"
-                    Padding="8,2"
-                    Visibility="Collapsed"
-                    Click="OnLapsToggleClick">
-                <TextBlock x:Name="LapsToggleText" Text="Laps (0)" Foreground="#D0D0DC" FontSize="11" />
-            </Button>
+            <Button Grid.Column="1" Style="{StaticResource IslandIconButton}" Content="&#xE713;"
+                    Width="30" Focusable="True" ToolTip="Focus settings" AutomationProperties.Name="Focus settings"
+                    Click="OnSettingsClick" />
         </Grid>
 
-        <Grid Grid.Row="1">
+        <Grid x:Name="TimerPage" Grid.Row="1" ClipToBounds="True">
+            <Grid.RenderTransform><TranslateTransform x:Name="PageShift" /></Grid.RenderTransform>
             <Grid x:Name="MainDisplayGrid">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="68" />
+                    <ColumnDefinition Width="60" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="68" />
+                    <ColumnDefinition Width="60" />
                 </Grid.ColumnDefinitions>
-
-                <Button x:Name="LeftActionBtn"
-                        Grid.Column="0"
-                        Style="{StaticResource IslandGhostButton}"
-                        Content="&#x2212;"
-                        FontSize="20"
-                        Foreground="#BEBECA"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        Padding="12,6"
-                        Click="OnLeftActionClick" />
-
-                <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock x:Name="BigNumberText"
-                                   Text="25"
-                                   FontFamily="{StaticResource DisplayFont}"
-                                   FontSize="50"
-                                   FontWeight="Light"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   Typography.NumeralAlignment="Tabular"
-                                   VerticalAlignment="Bottom" />
-                        <TextBlock x:Name="UnitSuffixText"
-                                   Text="min"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="13.5"
-                                   FontWeight="SemiBold"
-                                   VerticalAlignment="Bottom"
-                                   Margin="6,0,0,9" />
-                    </StackPanel>
-
-                    <Grid x:Name="FocusProgressTrack"
-                          Width="168"
-                          Height="3.5"
-                          Margin="0,4,0,0"
-                          HorizontalAlignment="Center"
-                          Visibility="Collapsed">
+                <Button x:Name="LeftActionBtn" Style="{StaticResource TimerModeTab}"
+                        Content="&#x2212;" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        MinWidth="40" MinHeight="32" Click="OnLeftActionClick" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="BigNumberText" Text="25" FontFamily="{StaticResource DisplayFont}"
+                                       FontSize="50" FontWeight="Light" Foreground="{DynamicResource TextPrimaryBrush}"
+                                       Typography.NumeralAlignment="Tabular" VerticalAlignment="Bottom" />
+                            <TextBlock x:Name="UnitSuffixText" Text="min" Foreground="{DynamicResource TextSecondaryBrush}"
+                                       FontSize="13" VerticalAlignment="Bottom" Margin="5,0,0,9" />
+                        </StackPanel>
+                    </Viewbox>
+                    <Grid x:Name="FocusProgressTrack" Width="160" Height="4" Margin="0,4,0,0"
+                          HorizontalAlignment="Center" Visibility="Hidden">
                         <Border CornerRadius="2" Background="#24FFFFFF" />
-                        <Border x:Name="FocusProgressFill"
-                                CornerRadius="2"
-                                Background="#30D158"
-                                HorizontalAlignment="Left"
-                                Width="0" />
+                        <Border x:Name="FocusProgressFill" CornerRadius="2" Background="{DynamicResource AccentGreenBrush}"
+                                RenderTransformOrigin="0,0.5">
+                            <Border.RenderTransform><ScaleTransform x:Name="ProgressScale" ScaleX="0" /></Border.RenderTransform>
+                        </Border>
                     </Grid>
                 </StackPanel>
-
-                <Button x:Name="RightActionBtn"
-                        Grid.Column="2"
-                        Style="{StaticResource IslandGhostButton}"
-                        Content="+"
-                        FontSize="20"
-                        Foreground="#BEBECA"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        Padding="12,6"
-                        Click="OnRightActionClick" />
+                <Button x:Name="RightActionBtn" Grid.Column="2" Style="{StaticResource TimerModeTab}" Content="+"
+                        FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        MinWidth="40" MinHeight="32" Click="OnRightActionClick" />
             </Grid>
-
-            <ScrollViewer x:Name="LapsScroll"
-                          Visibility="Collapsed"
-                          VerticalScrollBarVisibility="Auto"
-                          Margin="12,4,12,4">
+            <ScrollViewer x:Name="LapsScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Margin="4,5">
                 <StackPanel x:Name="LapsListPanel" />
             </ScrollViewer>
         </Grid>
 
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-
-            <Button Grid.Column="0"
-                    Style="{StaticResource IslandIconButton}"
-                    Content="&#xE713;"
-                    FontSize="14"
-                    ToolTip="Focus settings"
-                    Click="OnSettingsClick" />
-
-            <Border Grid.Column="1"
-                    Background="{DynamicResource SubtlePillSurfaceBrush}"
-                    BorderBrush="{DynamicResource CardBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Padding="3,2"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center">
+            <Button x:Name="NoiseBtn" Style="{StaticResource TimerModeTab}" HorizontalAlignment="Left"
+                    VerticalAlignment="Center" ToolTip="Choose ambient sound" Click="OnNoiseClick">
                 <StackPanel Orientation="Horizontal">
-                    <Button x:Name="TabPomodoro" Style="{StaticResource IslandSegmentedTab}" Content="Pomodoro" Click="OnModeTabClick" Tag="Pomodoro" />
-                    <Button x:Name="TabZen" Style="{StaticResource IslandSegmentedTab}" Content="Zen" Click="OnModeTabClick" Tag="Zen" />
-                    <Button x:Name="TabTimer" Style="{StaticResource IslandSegmentedTab}" Content="Timer" Click="OnModeTabClick" Tag="Timer" />
-                    <Button x:Name="TabStopwatch" Style="{StaticResource IslandSegmentedTab}" Content="Stopwatch" Click="OnModeTabClick" Tag="Stopwatch" />
+                    <controls:SymbolIcon Glyph="&#xE8D6;" IconSize="15" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <TextBlock x:Name="NoiseValueText" />
+                    <controls:SymbolIcon Glyph="&#xE70D;" IconSize="11" VerticalAlignment="Center" Margin="4,0,0,0" />
                 </StackPanel>
-            </Border>
-
-            <Button x:Name="StartStopBtn"
-                    Grid.Column="2"
-                    Style="{StaticResource IslandIconButton}"
-                    Padding="8,4"
-                    ToolTip="Start / Pause"
-                    Click="OnStartStopClick">
-                <Grid Width="15" Height="15">
-                    <Path x:Name="FocusPlayPath"
-                          Data="M 2,1 L 14,7.5 L 2,14 Z"
-                          Fill="#FFFFFF"
-                          Stretch="Uniform" />
-                    <Path x:Name="FocusPausePath"
-                          Data="M 2,1.5 L 5.5,1.5 L 5.5,13.5 L 2,13.5 Z M 9.5,1.5 L 13,1.5 L 13,13.5 L 9.5,13.5 Z"
-                          Fill="#FFFFFF"
-                          Stretch="Uniform"
-                          Visibility="Collapsed" />
-                </Grid>
+            </Button>
+            <Button x:Name="StartStopBtn" Grid.Column="1" MinWidth="102" Height="32"
+                    Cursor="Hand" Background="#C4F5D2" Foreground="#102417" Click="OnStartStopClick">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="16" Padding="12,3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value="0.92" /></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value="0.76" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+                <StackPanel Orientation="Horizontal">
+                    <controls:SymbolIcon x:Name="RunGlyph" IconSize="15" VerticalAlignment="Center" Margin="0,0,5,0" />
+                    <TextBlock x:Name="RunLabel" FontSize="12" FontWeight="SemiBold" />
+                </StackPanel>
+            </Button>
+            <TextBlock x:Name="PhaseBadgeText" Grid.Column="2" Text="Break" Foreground="#8DD6FF"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Visibility="Collapsed" />
+            <Button x:Name="LapsToggleBtn" Grid.Column="2" Style="{StaticResource TimerModeTab}"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" Click="OnLapsToggleClick">
+                <TextBlock x:Name="LapsToggleText" />
             </Button>
         </Grid>
 
@@ -193,14 +127,14 @@
                     Padding="4"
                     MinWidth="136">
                 <StackPanel>
-                    <Button Style="{StaticResource IslandGhostButton}" Content="Off" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="Off" />
-                    <Button Style="{StaticResource IslandGhostButton}" Content="Rain" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="Rain" />
-                    <Button Style="{StaticResource IslandGhostButton}" Content="Ocean waves" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="Ocean" />
-                    <Button Style="{StaticResource IslandGhostButton}" Content="Fireplace" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="Fireplace" />
+                    <Button Focusable="True" Style="{StaticResource IslandGhostButton}" Content="Off" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="Off" />
+                    <Button Focusable="True" Style="{StaticResource IslandGhostButton}" Content="Rain" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="Rain" />
+                    <Button Focusable="True" Style="{StaticResource IslandGhostButton}" Content="Ocean waves" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="Ocean" />
+                    <Button Focusable="True" Style="{StaticResource IslandGhostButton}" Content="Fireplace" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="Fireplace" />
                     <Separator Background="#22FFFFFF" Margin="6,3" />
-                    <Button Style="{StaticResource IslandGhostButton}" Content="White noise" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="White" />
-                    <Button Style="{StaticResource IslandGhostButton}" Content="Pink noise" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="Pink" />
-                    <Button Style="{StaticResource IslandGhostButton}" Content="Brown noise" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="Brown" />
+                    <Button Focusable="True" Style="{StaticResource IslandGhostButton}" Content="White noise" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="White" />
+                    <Button Focusable="True" Style="{StaticResource IslandGhostButton}" Content="Pink noise" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="Pink" />
+                    <Button Focusable="True" Style="{StaticResource IslandGhostButton}" Content="Brown noise" HorizontalContentAlignment="Left" Click="OnSelectNoise" Tag="Brown" />
                 </StackPanel>
             </Border>
         </Popup>

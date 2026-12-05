@@ -96,7 +96,7 @@ public sealed class FocusTimerService : IDisposable
     {
         if (IsRunning || Mode == FocusMode.Stopwatch) return;
         var min = Mode == FocusMode.Timer ? TimeSpan.FromSeconds(5) : TimeSpan.FromMinutes(1);
-        var max = TimeSpan.FromHours(24);
+        var max = IsBreakPhase ? TimeSpan.FromHours(1) : TimeSpan.FromHours(24);
         var next = _targetDuration + delta;
         if (next < min) next = min;
         if (next > max) next = max;
@@ -104,6 +104,7 @@ public sealed class FocusTimerService : IDisposable
 
         switch (Mode)
         {
+            case FocusMode.Pomodoro when IsBreakPhase: _settings.Current.ShortBreakMinutes = (int)Math.Round(next.TotalMinutes); break;
             case FocusMode.Pomodoro: _settings.Current.PomodoroMinutes = (int)Math.Round(next.TotalMinutes); break;
             case FocusMode.Zen: _settings.Current.ZenMinutes = (int)Math.Round(next.TotalMinutes); break;
             case FocusMode.Timer: _settings.Current.CustomTimerSeconds = (int)Math.Round(next.TotalSeconds); break;
@@ -154,6 +155,8 @@ public sealed class FocusTimerService : IDisposable
         _lastLapTotal = TimeSpan.Zero;
         _laps.Clear();
         IsRunning = false;
+        if (IsBreakPhase)
+            _targetDuration = TimeSpan.FromMinutes(Math.Clamp(_settings.Current.PomodoroMinutes, 1, 1440));
         IsBreakPhase = false;
         _tickTimer.Stop();
         _noise.Stop();
@@ -184,7 +187,12 @@ public sealed class FocusTimerService : IDisposable
                 ? $"{(int)e.TotalHours}:{e.Minutes:D2}:{e.Seconds:D2}"
                 : $"{e.Minutes:D2}:{e.Seconds:D2}";
         }
-        var rem = Remaining;
+        return FormatCountdown(Remaining);
+    }
+
+    internal static string FormatCountdown(TimeSpan remaining)
+    {
+        var rem = TimeSpan.FromSeconds(Math.Ceiling(remaining.TotalSeconds));
         return rem.TotalHours >= 1
             ? $"{(int)rem.TotalHours}:{rem.Minutes:D2}:{rem.Seconds:D2}"
             : $"{(int)rem.TotalMinutes:D2}:{rem.Seconds:D2}";

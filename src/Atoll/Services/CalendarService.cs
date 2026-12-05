@@ -17,7 +17,8 @@ public sealed class CalendarService : IDisposable
     private readonly SettingsService _settings;
     private readonly string _storePath;
     private readonly List<CalendarEventItem> _localEvents = [];
-    private readonly List<CalendarEventItem> _remoteEvents = [];
+    private Dictionary<string, List<CalendarEventItem>> _feedEvents = [];
+    private int _syncGeneration;
     private readonly HashSet<string> _peekedEventIds = [];
     private readonly DispatcherTimer _checkTimer;
     private readonly DispatcherTimer _syncTimer;
@@ -59,7 +60,7 @@ public sealed class CalendarService : IDisposable
         var now = DateTimeOffset.Now;
         var horizon = now.Date.AddDays(maxDaysAhead + 1);
         return _localEvents
-            .Concat(_remoteEvents)
+            .Concat(_feedEvents.Values.SelectMany(events => events))
             .Where(e => e.End >= now.AddMinutes(-5) && e.Start <= horizon)
             .OrderBy(e => e.Start)
             .ToList();
@@ -97,43 +98,51 @@ public sealed class CalendarService : IDisposable
 
     public async Task SyncFeedsAsync()
     {
+        var generation = ++_syncGeneration;
         var urls = _settings.Current.CalendarIcsUrls
             .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Select(u => u.Trim())
+            .Distinct(StringComparer.Ordinal)
             .ToList();
 
         if (urls.Count == 0)
         {
-            _remoteEvents.Clear();
+            _feedEvents.Clear();
             LastSyncStatus = "No .ics feeds configured (local events active)";
             EventsChanged?.Invoke(this, EventArgs.Empty);
             return;
         }
 
-        var fetched = new List<CalendarEventItem>();
+        var fetched = new Dictionary<string, List<CalendarEventItem>>();
         int okCount = 0;
 
         foreach (var rawUrl in urls)
         {
             try
             {
-                var url = rawUrl.Trim();
+                var url = rawUrl;
                 if (url.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase))
                     url = "https://" + url["webcal://".Length..];
 
                 var ics = await Http.GetStringAsync(url);
+                if (!ics.TrimStart('\uFEFF').TrimStart().StartsWith("BEGIN:VCALENDAR", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Expected an iCalendar feed.");
                 var host = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : "ICS";
-                var parsed = ParseIcs(ics, host);
-                fetched.AddRange(parsed);
+                fetched[rawUrl] = ParseIcs(ics, host);
                 okCount++;
             }
-            catch { }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidDataException or UriFormatException or InvalidOperationException or NotSupportedException)
+            {
+                if (_feedEvents.TryGetValue(rawUrl, out var previous))
+                    fetched[rawUrl] = previous;
+            }
+            if (generation != _syncGeneration) return;
         }
 
-        _remoteEvents.Clear();
-        _remoteEvents.AddRange(fetched);
+        _feedEvents = fetched;
         LastSyncStatus = okCount > 0
             ? $"Synced {okCount}/{urls.Count} feed(s) · {DateTime.Now:h:mm tt}"
-            : "Could not reach .ics feed URL";
+            : fetched.Count > 0 ? "Refresh failed. Showing the last synced events." : "Could not refresh calendar feeds.";
         EventsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -237,7 +246,7 @@ public sealed class CalendarService : IDisposable
 
     private static DateTimeOffset? ParseIcsDateTime(string keyPart, string val, out bool isAllDay)
     {
-        isAllDay = keyPart.Contains("VALUE=DATE", StringComparison.OrdinalIgnoreCase) || val.Length == 8;
+        isAllDay = val.Length == 8;
         if (val.Length == 8 && DateTime.TryParseExact(val, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
         {
             isAllDay = true;
@@ -251,6 +260,9 @@ public sealed class CalendarService : IDisposable
 
         if (DateTime.TryParseExact(val, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
         {
+            var zoneParam = keyPart.Split(';').FirstOrDefault(p => p.StartsWith("TZID=", StringComparison.OrdinalIgnoreCase));
+            if (zoneParam is not null && TimeZoneInfo.TryFindSystemTimeZoneById(zoneParam[5..].Trim('"'), out var zone))
+                return new DateTimeOffset(local, zone.GetUtcOffset(local)).ToLocalTime();
             return new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
         }
 
@@ -304,6 +316,7 @@ public sealed class CalendarService : IDisposable
 
     public void Dispose()
     {
+        _syncGeneration++;
         _checkTimer.Stop();
         _syncTimer.Stop();
     }

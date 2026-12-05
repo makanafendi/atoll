@@ -9,8 +9,10 @@ public sealed class NotesService
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private readonly string _storePath;
     private readonly List<NoteItem> _notes = [];
+    private bool _preserveUnreadStore;
 
     public IReadOnlyList<NoteItem> Notes => _notes;
+    public bool HasUnsavedChanges { get; private set; }
     public event EventHandler? NotesChanged;
 
     public NotesService(SettingsService settings)
@@ -26,7 +28,6 @@ public sealed class NotesService
             Title = string.IsNullOrWhiteSpace(title) ? "Untitled" : title.Trim(),
             Body = body,
             IsChecklist = isChecklist,
-            Checklist = isChecklist ? [new NoteChecklistItem { Text = "First item" }] : [],
             UpdatedAt = DateTimeOffset.Now
         };
         _notes.Insert(0, item);
@@ -73,15 +74,26 @@ public sealed class NotesService
                 if (loaded is not null)
                 {
                     _notes.Clear();
-                    _notes.AddRange(loaded);
+                    foreach (var note in loaded)
+                    {
+                        if (note is null) continue;
+                        note.Id ??= Guid.NewGuid().ToString("N")[..10];
+                        note.Title ??= "Untitled";
+                        note.Body ??= "";
+                        note.Checklist ??= [];
+                        note.Checklist.RemoveAll(item => item is null);
+                        foreach (var item in note.Checklist) item.Text ??= "";
+                        _notes.Add(note);
+                    }
                 }
+                else _preserveUnreadStore = true;
                 return;
             }
         }
         catch
         {
-            if (File.Exists(_storePath))
-                return;
+            _preserveUnreadStore = true;
+            return;
         }
 
         _notes.AddRange(
@@ -111,7 +123,17 @@ public sealed class NotesService
 
     private void Save()
     {
-        try { LocalStore.WriteText(_storePath, JsonSerializer.Serialize(_notes, JsonOptions)); }
-        catch { }
+        try
+        {
+            if (_preserveUnreadStore && File.Exists(_storePath))
+                File.Copy(_storePath, $"{_storePath}.{Guid.NewGuid():N}.bak");
+            _preserveUnreadStore = false;
+            LocalStore.WriteText(_storePath, JsonSerializer.Serialize(_notes, JsonOptions));
+            HasUnsavedChanges = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            HasUnsavedChanges = true;
+        }
     }
 }

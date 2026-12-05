@@ -1,6 +1,9 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "notes": [
-    "Initial release of Atoll"
+    "The island follows your drag between Notch and Floating, with smoother widget transitions.",
+    "Search notes and checklists, track checklist progress, and retry a failed save.",
+    "Clipboard history preserves long text and whitespace and shows whether a copy succeeded.",
+    "Adjust the volume dial and app faders with the keyboard or Windows UI Automation."
   ]
 }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -79,17 +80,34 @@ public partial class IslandWindow : Window
     private readonly Dictionary<WidgetType, UserControl> _widgets = new();
     private ZenOverlayWindow? _zenOverlay;
 
-    private readonly SpringValue _springW = new(164, 420, 34);
-    private readonly SpringValue _springH = new(30, 420, 34);
-    private readonly SpringValue _springTop = new(0, 420, 34);
-    private readonly SpringValue _springFloat = new(0, 340, 30);
-    private readonly SpringValue _springRadius = new(14, 420, 34);
-    private readonly SpringValue _springEar = new(12, 420, 34);
-    private readonly SpringValue _springSplit = new(0, 360, 29);
+    private readonly SpringValue _springW = new(164, 560, 30);
+    private readonly SpringValue _springH = new(30, 520, 34);
+    private readonly SpringValue _springTop = new(0, 440, 36);
+    private readonly SpringValue _springFloat = new(0, 380, 33, 0.0015);
+    private readonly SpringValue _springRadius = new(14, 460, 33);
+    private readonly SpringValue _springEar = new(12, 460, 34);
+    private readonly SpringValue _springSplit = new(0, 420, 28, 0.0015);
+    private readonly SpringValue _navigationIndex = new(0, 560, 29, 0.0015);
 
     private readonly Stopwatch _frameClock = Stopwatch.StartNew();
     private double _lastFrameSec;
     private bool _springLoopRunning;
+    private double _clipW;
+    private double _clipH;
+    private double _clipFloat = -1;
+    private double _clipRadius = -1;
+    private double _clipEar = -1;
+    private int _modeAnimToken;
+    private const double DotRowHeight = 17;
+    private const double StripItemWidth = 34;
+    private const double StripItemMargin = 2;
+    private List<WidgetType> _navigationWidgets = [];
+    private bool _navigationUsesIcons;
+    private string _lastClosedViewKey = "";
+    private bool _lastClosedHoverControls;
+
+    private bool AreAnimationsActive =>
+        _settings.Current.RespectWindowsAnimations && NativeMethods.AreWindowsAnimationsEnabled();
 
     private readonly DispatcherTimer _closedClockTimer;
     private readonly DispatcherTimer _transientDismissTimer;
@@ -117,7 +135,8 @@ public partial class IslandWindow : Window
     private bool _isPointerDown;
     private bool _isDragging;
     private bool _dragStartedFromBump;
-    private Point _pointerDownScreen;
+    private double _pointerDownY;
+    private double _dragStartFloat;
     private double _dragStartTop;
     private double _dragStartH;
     private DateTimeOffset _dragStartTime;
@@ -380,7 +399,7 @@ public partial class IslandWindow : Window
         ClearTransientBanner(recomputeLayout: false);
 
         var target = specificWidget ?? PickSmartDefaultWidget();
-        SelectWidget(target, animate: false);
+        SelectWidget(target, animate: _mode == IslandDisplayMode.Expanded);
         SetMode(IslandDisplayMode.Expanded);
 
         NativeMethods.ApplyToolWindowStyle(this, noActivate: false);
@@ -490,7 +509,14 @@ public partial class IslandWindow : Window
         SetMode(IslandDisplayMode.Expanded);
         ApplySizeScale();
         ExpandedView.BeginAnimation(OpacityProperty, null);
+        ExpandedMotionScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        ExpandedMotionScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        ExpandedMotionShift.BeginAnimation(TranslateTransform.YProperty, null);
         ExpandedView.Opacity = 1.0;
+        ExpandedMotionScale.ScaleX = 1.0;
+        ExpandedMotionScale.ScaleY = 1.0;
+        ExpandedMotionShift.Y = 0;
+        ClosedPillView.Visibility = Visibility.Collapsed;
         UpdateContextualRimGlow();
         SnapAllSpringsToTarget();
     }
@@ -511,40 +537,42 @@ public partial class IslandWindow : Window
 
     private void SetMode(IslandDisplayMode next)
     {
-        var prev = _mode;
-        _mode = next;
-        HiddenStateChanged?.Invoke(this, _mode == IslandDisplayMode.Hidden);
+        if (_mode == next)
+        {
+            UpdateSpringTargets();
+            return;
+        }
 
-        if (_mode == IslandDisplayMode.Expanded)
-        {
-            HiddenBumpHitZone.Visibility = Visibility.Collapsed;
-            ClosedPillView.Visibility = Visibility.Collapsed;
-            ExpandedView.Visibility = Visibility.Visible;
-            _eqAnimTimer.Stop();
-            AnimateExpandedFade(true);
-            RebuildWidgetNavigation();
-        }
-        else if (_mode == IslandDisplayMode.Closed)
-        {
-            HiddenBumpHitZone.Visibility = Visibility.Collapsed;
-            ExpandedView.Visibility = Visibility.Collapsed;
-            ExpandedView.Opacity = 0;
-            ClosedPillView.Visibility = Visibility.Visible;
-            RefreshClosedPillContent();
-        }
+        _mode = next;
+        var token = ++_modeAnimToken;
+        var hidden = next == IslandDisplayMode.Hidden;
+        var expanded = next == IslandDisplayMode.Expanded;
+        var animate = !hidden && AreAnimationsActive;
+        var enteringExpanded = expanded && ExpandedView.Visibility != Visibility.Visible;
+
+        HiddenStateChanged?.Invoke(this, hidden);
+        HiddenBumpHitZone.Visibility = hidden ? Visibility.Visible : Visibility.Collapsed;
+        if (next == IslandDisplayMode.Closed)
+            RefreshClosedPillContent(animateSwap: false);
         else
-        {
-            ExpandedView.Visibility = Visibility.Collapsed;
-            ExpandedView.Opacity = 0;
-            ClosedPillView.Visibility = Visibility.Collapsed;
-            HiddenBumpHitZone.Visibility = Visibility.Visible;
             _eqAnimTimer.Stop();
+
+        _springW.Damping = expanded ? 25 : 30;
+        _springH.Damping = expanded ? 28 : 34;
+        TransitionPane(ClosedPillView, ClosedPillScale, ClosedPillShift,
+            show: next == IslandDisplayMode.Closed, animate, token, offset: 3);
+        TransitionPane(ExpandedView, ExpandedMotionScale, ExpandedMotionShift,
+            show: expanded, animate, token, offset: -6);
+
+        if (expanded)
+        {
+            RebuildWidgetNavigation(animateIndicator: false);
+            if (enteringExpanded && animate) PlayWidgetEntrance();
         }
 
         UpdateContextualRimGlow();
         UpdateSpringTargets();
-        if (prev != next)
-            NativeMethods.EnsureTopmost(this);
+        NativeMethods.EnsureTopmost(this);
     }
 
     private void ApplyThemeAndSettings(bool snap)
@@ -649,7 +677,7 @@ public partial class IslandWindow : Window
         }
         else if (_mode == IslandDisplayMode.Expanded)
         {
-            var baseH = _settings.Current.ShowBottomIconStrip ? BaseExpandedHeightIconStrip : BaseExpandedHeightDots;
+            var baseH = _settings.Current.ShowBottomIconStrip && _settings.Current.GetEnabledWidgets().Count > 1 ? BaseExpandedHeightIconStrip : BaseExpandedHeightDots;
             _springW.Target = BaseExpandedWidth * scale;
             _springH.Target = baseH * scale;
             _springTop.Target = isFloating ? FloatingTopGap : 0;
@@ -668,6 +696,12 @@ public partial class IslandWindow : Window
             {
                 cw += GetClosedHoverExtraWidth();
                 ch += 2.5;
+            }
+
+            if (_isPointerDown && !_isDragging && !_dragStartedFromBump)
+            {
+                cw *= 0.97;
+                ch *= 0.93;
             }
 
             _springW.Target = cw;
@@ -755,6 +789,7 @@ public partial class IslandWindow : Window
         moving |= _springRadius.Step(dt);
         moving |= _springEar.Step(dt);
         moving |= _springSplit.Step(dt);
+        moving |= _navigationIndex.Step(dt);
 
         ApplySpringValuesToVisuals();
         if (!moving) StopSpringLoop();
@@ -770,6 +805,7 @@ public partial class IslandWindow : Window
         _springRadius.Snap(_springRadius.Target);
         _springEar.Snap(_springEar.Target);
         _springSplit.Snap(_springSplit.Target);
+        _navigationIndex.Snap(_navigationIndex.Target);
         ApplySpringValuesToVisuals();
     }
 
@@ -791,6 +827,20 @@ public partial class IslandWindow : Window
         ContentHost.Height = Math.Max(0, h);
         ContentHost.Margin = new Thickness(0, top, 0, 0);
         ContentHost.Visibility = h < 10 ? Visibility.Collapsed : Visibility.Visible;
+        if (h >= 10 &&
+            (Math.Abs(_clipW - w) > 0.05 ||
+             Math.Abs(_clipH - h) > 0.05 ||
+             Math.Abs(_clipFloat - Chrome.FloatProgress) > 0.002 ||
+             Math.Abs(_clipRadius - Chrome.BottomCornerRadius) > 0.05 ||
+             Math.Abs(_clipEar - Chrome.EarRadius) > 0.05))
+        {
+            _clipW = w;
+            _clipH = h;
+            _clipFloat = Chrome.FloatProgress;
+            _clipRadius = Chrome.BottomCornerRadius;
+            _clipEar = Chrome.EarRadius;
+            ContentHost.Clip = Chrome.BuildContentClipGeometry();
+        }
 
         var sp = Math.Clamp(_springSplit.Value, 0.0, 1.15);
         if (sp < 0.03)
@@ -818,15 +868,61 @@ public partial class IslandWindow : Window
             Canvas.SetLeft(SplitBubbleBorder, left);
             Canvas.SetTop(SplitBubbleBorder, bubbleTop);
         }
+
+        PositionNavigationIndicator();
+        IslandShadow.ShadowDepth = 4.0 + 6.0 * Math.Clamp((h - 34.0) / 190.0, 0.0, 1.0);
     }
 
-    private void AnimateExpandedFade(bool show)
+    private void PlayWidgetEntrance()
     {
-        var dur = TimeSpan.FromMilliseconds(show ? 220 : 120);
-        ExpandedView.BeginAnimation(OpacityProperty, new DoubleAnimation(show ? 1.0 : 0.0, dur)
+        if (ActiveWidgetPresenter.Content is IWidgetEntrance entrance && AreAnimationsActive)
+            entrance.PlayEntrance();
+    }
+
+    private void TransitionPane(UIElement pane, ScaleTransform scale, TranslateTransform shift,
+        bool show, bool animate, int token, double offset)
+    {
+        var visible = pane.Visibility == Visibility.Visible;
+        pane.IsHitTestVisible = show;
+        if (!show && !visible) return;
+
+        var opacity = show ? 1.0 : 0.0;
+        var size = show ? 1.0 : 0.97;
+        var y = show ? 0.0 : offset;
+        var fromOpacity = visible ? pane.Opacity : 0.0;
+        var fromScale = visible ? scale.ScaleX : 0.97;
+        var fromY = visible ? shift.Y : offset;
+
+        pane.Visibility = show || animate ? Visibility.Visible : Visibility.Collapsed;
+        pane.Opacity = opacity;
+        scale.ScaleX = scale.ScaleY = size;
+        shift.Y = y;
+
+        if (!animate)
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        });
+            pane.BeginAnimation(OpacityProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            shift.BeginAnimation(TranslateTransform.YProperty, null);
+            return;
+        }
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        DoubleAnimation Tween(double from, double to, int ms) =>
+            new(from, to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+
+        var fade = Tween(fromOpacity, opacity, show ? 160 : 95);
+        if (!show)
+            fade.Completed += (_, _) =>
+            {
+                if (token == _modeAnimToken) pane.Visibility = Visibility.Collapsed;
+            };
+
+        pane.BeginAnimation(OpacityProperty, fade);
+        var resize = Tween(fromScale, size, show ? 200 : 95);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, resize);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, resize);
+        shift.BeginAnimation(TranslateTransform.YProperty, Tween(fromY, y, show ? 180 : 95));
     }
 
     private List<LiveActivityKind> GetOrderedLiveActivities()
@@ -846,7 +942,7 @@ public partial class IslandWindow : Window
         return list;
     }
 
-    private void RefreshClosedPillContent()
+    private void RefreshClosedPillContent(bool animateSwap = true)
     {
         ClosedClockText.Visibility = Visibility.Collapsed;
         ClosedMediaView.Visibility = Visibility.Collapsed;
@@ -874,11 +970,15 @@ public partial class IslandWindow : Window
                 case TransientBannerKind.SongChangePeek:
                 case TransientBannerKind.MeetingPeek: ClosedPeekView.Visibility = Visibility.Visible; break;
             }
+            AnimateClosedContentSwap($"T:{_transientKind}", animateSwap);
+            _lastClosedHoverControls = false;
             if (_mode == IslandDisplayMode.Closed) UpdateSpringTargets();
             return;
         }
 
         bool showHoverControls = _isHoveringClosed && _settings.Current.EnableClosedHoverControls && !_settings.Current.HoverToExpand;
+        bool revealHover = showHoverControls && !_lastClosedHoverControls && AreAnimationsActive;
+        _lastClosedHoverControls = showHoverControls;
 
         switch (_primaryActivity)
         {
@@ -892,6 +992,7 @@ public partial class IslandWindow : Window
                     ClosedClaudeBadge.Foreground = AgentWaitingBrush;
                     ClosedClaudeBadge.Visibility = showHoverControls ? Visibility.Collapsed : Visibility.Visible;
                     ClosedClaudeHoverControls.Visibility = showHoverControls ? Visibility.Visible : Visibility.Collapsed;
+                    if (revealHover) FadeInElement(ClosedClaudeHoverControls, 140);
                     break;
                 }
 
@@ -910,6 +1011,7 @@ public partial class IslandWindow : Window
                     ClosedPauseGlyph.Visibility = _media.Current.IsPlaying ? Visibility.Visible : Visibility.Collapsed;
                     EqBarsPanel.Visibility = showHoverControls ? Visibility.Collapsed : Visibility.Visible;
                     ClosedMediaHoverControls.Visibility = showHoverControls ? Visibility.Visible : Visibility.Collapsed;
+                    if (revealHover) FadeInElement(ClosedMediaHoverControls, 140);
                     if (_mode == IslandDisplayMode.Closed && !showHoverControls) _eqAnimTimer.Start();
                     break;
                 }
@@ -921,6 +1023,7 @@ public partial class IslandWindow : Window
                     ClosedFocusTimeText.Text = _focus.FormatClosedPillText();
                     ClosedFocusToggleGlyph.Glyph = _focus.IsRunning ? "\uE769" : "\uE768";
                     ClosedFocusHoverControls.Visibility = showHoverControls ? Visibility.Visible : Visibility.Collapsed;
+                    if (revealHover) FadeInElement(ClosedFocusHoverControls, 140);
                     break;
                 }
 
@@ -954,10 +1057,34 @@ public partial class IslandWindow : Window
                 }
         }
 
+        AnimateClosedContentSwap($"A:{_primaryActivity}", animateSwap);
         PopulateSplitBubble(_secondaryActivity);
 
         if (_mode == IslandDisplayMode.Closed)
             UpdateSpringTargets();
+    }
+
+    private void AnimateClosedContentSwap(string viewKey, bool animateSwap)
+    {
+        if (string.Equals(_lastClosedViewKey, viewKey, StringComparison.Ordinal))
+            return;
+        var hadPrevious = _lastClosedViewKey.Length > 0;
+        _lastClosedViewKey = viewKey;
+
+        if (!animateSwap || !hadPrevious || _mode != IslandDisplayMode.Closed || !AreAnimationsActive)
+            return;
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        ClosedPillView.BeginAnimation(OpacityProperty, new DoubleAnimation(0.25, 1.0, TimeSpan.FromMilliseconds(155)) { EasingFunction = ease });
+        ClosedPillShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(4.0, 0.0, TimeSpan.FromMilliseconds(165)) { EasingFunction = ease });
+    }
+
+    private static void FadeInElement(UIElement el, double ms)
+    {
+        el.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(ms))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
     }
 
     private void PopulateSplitBubble(LiveActivityKind kind)
@@ -1120,7 +1247,19 @@ public partial class IslandWindow : Window
         _transientAccentColor = muted ? Color.FromRgb(255, 69, 58) : Color.FromRgb(220, 220, 232);
         VolumeHudIcon.Glyph = muted || volume < 0.01f ? "\uE74F" : "\uE767";
         VolumeHudValueText.Text = muted ? "Muted" : $"{(int)Math.Round(volume * 100)}";
-        VolumeHudFill.Width = muted ? 0 : Math.Clamp(volume, 0, 1) * 140.0;
+        var targetVolW = muted ? 0 : Math.Clamp(volume, 0, 1) * 140.0;
+        if (AreAnimationsActive)
+        {
+            VolumeHudFill.BeginAnimation(WidthProperty, new DoubleAnimation(targetVolW, TimeSpan.FromMilliseconds(95))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            });
+        }
+        else
+        {
+            VolumeHudFill.BeginAnimation(WidthProperty, null);
+            VolumeHudFill.Width = targetVolW;
+        }
 
         RefreshClosedPillContent();
         UpdateContextualRimGlow();
@@ -1156,7 +1295,19 @@ public partial class IslandWindow : Window
             HwHudBarTrack.Visibility = Visibility.Visible;
             HwHudTitleText.Visibility = Visibility.Collapsed;
             HwHudBarFill.Background = accent;
-            HwHudBarFill.Width = Math.Clamp(p, 0, 1) * 124.0;
+            var targetBarW = Math.Clamp(p, 0, 1) * 124.0;
+            if (AreAnimationsActive)
+            {
+                HwHudBarFill.BeginAnimation(WidthProperty, new DoubleAnimation(targetBarW, TimeSpan.FromMilliseconds(95))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                });
+            }
+            else
+            {
+                HwHudBarFill.BeginAnimation(WidthProperty, null);
+                HwHudBarFill.Width = targetBarW;
+            }
         }
         else
         {
@@ -1396,7 +1547,7 @@ public partial class IslandWindow : Window
             WidgetType.Clock => CreateClockWidget(),
             WidgetType.NowPlaying => new NowPlayingWidget(_media, _audio, _settings),
             WidgetType.FocusTimer => CreateFocusWidget(),
-            WidgetType.Notes => new NotesWidget(_notes),
+            WidgetType.Notes => new NotesWidget(_notes, () => AreAnimationsActive),
             WidgetType.Inbox => CreateInboxWidget(),
             WidgetType.Clipboard => CreateClipboardWidget(),
             WidgetType.VolumeMixer => new VolumeMixerWidget(_audio, _sounds),
@@ -1419,7 +1570,7 @@ public partial class IslandWindow : Window
 
     private FocusTimerWidget CreateFocusWidget()
     {
-        var w = new FocusTimerWidget(_focus);
+        var w = new FocusTimerWidget(_focus, () => AreAnimationsActive);
         w.SettingsRequested += (_, _) => OpenSettings();
         return w;
     }
@@ -1433,7 +1584,7 @@ public partial class IslandWindow : Window
 
     private ClipboardWidget CreateClipboardWidget()
     {
-        var w = new ClipboardWidget(_clipboard);
+        var w = new ClipboardWidget(_clipboard, () => AreAnimationsActive);
         w.SettingsRequested += (_, _) => OpenSettings();
         return w;
     }
@@ -1452,11 +1603,13 @@ public partial class IslandWindow : Window
         return w;
     }
 
-    private void SelectWidget(WidgetType wt, bool animate)
+    private void SelectWidget(WidgetType wt, bool animate, int directionHint = 0)
     {
         var enabled = _settings.Current.GetEnabledWidgets();
         if (!enabled.Contains(wt)) wt = enabled[0];
 
+        int prevIdx = enabled.IndexOf(_activeWidget);
+        int nextIdx = enabled.IndexOf(wt);
         bool changed = _activeWidget != wt;
         _activeWidget = wt;
         _settings.Current.LastActiveWidget = wt;
@@ -1468,33 +1621,35 @@ public partial class IslandWindow : Window
         }
 
         var view = GetOrCreateWidget(wt);
-        bool doAnim = animate && _settings.Current.RespectWindowsAnimations && NativeMethods.AreWindowsAnimationsEnabled();
+        bool doAnim = animate && changed && AreAnimationsActive;
 
         if (doAnim)
         {
-            ActiveWidgetPresenter.Opacity = 0.0;
+            int dir = directionHint != 0
+                ? Math.Sign(directionHint)
+                : (prevIdx >= 0 && nextIdx >= 0 && nextIdx != prevIdx ? Math.Sign(nextIdx - prevIdx) : 1);
+
+            ActiveWidgetPresenter.Effect = null;
+            ActiveWidgetPresenter.Opacity = 1.0;
             ActiveWidgetPresenter.Content = view;
 
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            ActiveWidgetPresenter.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(185)) { EasingFunction = ease });
-
-            if (!NativeMethods.IsBatterySaverOn())
-            {
-                var blur = new BlurEffect { Radius = 7.0 };
-                ActiveWidgetPresenter.Effect = blur;
-                var blurAnim = new DoubleAnimation(7.0, 0.0, TimeSpan.FromMilliseconds(195)) { EasingFunction = ease };
-                blurAnim.Completed += (_, _) => ActiveWidgetPresenter.Effect = null;
-                blur.BeginAnimation(BlurEffect.RadiusProperty, blurAnim);
-            }
+            var easeOut = new CubicEase { EasingMode = EasingMode.EaseOut };
+            ActiveWidgetPresenter.BeginAnimation(OpacityProperty, new DoubleAnimation(0.45, 1.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = easeOut, FillBehavior = FillBehavior.Stop });
+            var rebound = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.75 };
+            WidgetSlideTransform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(dir * 24.0, 0.0, TimeSpan.FromMilliseconds(285)) { EasingFunction = rebound, FillBehavior = FillBehavior.Stop });
+            PlayWidgetEntrance();
         }
         else
         {
             ActiveWidgetPresenter.Effect = null;
+            ActiveWidgetPresenter.BeginAnimation(OpacityProperty, null);
+            WidgetSlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
             ActiveWidgetPresenter.Content = view;
             ActiveWidgetPresenter.Opacity = 1.0;
+            WidgetSlideTransform.X = 0;
         }
 
-        RebuildWidgetNavigation();
+        RebuildWidgetNavigation(animateIndicator: animate);
     }
 
     private void ShowWidgetSwitchPill(WidgetType wt)
@@ -1503,18 +1658,33 @@ public partial class IslandWindow : Window
         SwitchPillGlyph.Glyph = cfg.Glyph;
         SwitchPillText.Text = cfg.DisplayName;
 
+        if (!AreAnimationsActive)
+        {
+            SwitchPillShift.BeginAnimation(TranslateTransform.YProperty, null);
+            var label = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+            label.KeyFrames.Add(new DiscreteDoubleKeyFrame(0.96, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            label.Duration = TimeSpan.FromMilliseconds(680);
+            SwitchPillBorder.BeginAnimation(OpacityProperty, label);
+            return;
+        }
+
+        var easeOut = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var easeIn = new CubicEase { EasingMode = EasingMode.EaseIn };
+
         var anim = new DoubleAnimationUsingKeyFrames();
-        anim.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        anim.KeyFrames.Add(new EasingDoubleKeyFrame(0.96, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        });
+        anim.KeyFrames.Add(new LinearDoubleKeyFrame(SwitchPillBorder.Opacity, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(0.96, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110))) { EasingFunction = easeOut });
         anim.KeyFrames.Add(new LinearDoubleKeyFrame(0.96, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(680))));
-        anim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(920)))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
-        });
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(920))) { EasingFunction = easeIn });
         SwitchPillBorder.BeginAnimation(OpacityProperty, anim);
+
+        var shiftAnim = new DoubleAnimationUsingKeyFrames();
+        var fromY = SwitchPillBorder.Opacity > 0.01 ? SwitchPillShift.Y : -4.0;
+        shiftAnim.KeyFrames.Add(new LinearDoubleKeyFrame(fromY, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        shiftAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(140))) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.25 } });
+        shiftAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(680))));
+        shiftAnim.KeyFrames.Add(new EasingDoubleKeyFrame(-4.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(920))) { EasingFunction = easeIn });
+        SwitchPillShift.BeginAnimation(TranslateTransform.YProperty, shiftAnim);
     }
 
     private void CycleWidget(int delta)
@@ -1524,85 +1694,97 @@ public partial class IslandWindow : Window
         var idx = enabled.IndexOf(_activeWidget);
         if (idx < 0) idx = 0;
         var nextIdx = (idx + delta + enabled.Count) % enabled.Count;
-        SelectWidget(enabled[nextIdx], animate: true);
+        SelectWidget(enabled[nextIdx], animate: true, directionHint: delta);
     }
 
-    private void RebuildWidgetNavigation()
+    private void RebuildWidgetNavigation(bool animateIndicator = true)
     {
-        WidgetDotsPanel.Children.Clear();
-        BottomIconStripPanel.Children.Clear();
-
         var enabled = _settings.Current.GetEnabledWidgets();
         bool useIconStrip = _settings.Current.ShowBottomIconStrip;
 
-        DotsColDef.Width = new GridLength(useIconStrip ? 4 : 22);
-        WidgetDotsPanel.Visibility = useIconStrip ? Visibility.Collapsed : Visibility.Visible;
-        BottomIconStripBar.Visibility = useIconStrip ? Visibility.Visible : Visibility.Collapsed;
-
-        if (enabled.Count <= 1) return;
-
-        if (!useIconStrip)
+        int selected = enabled.IndexOf(_activeWidget);
+        if (selected < 0)
         {
-            double dotHeight = enabled.Count > 9 ? 9.5 : 11.0;
-            foreach (var wt in enabled)
-            {
-                bool active = wt == _activeWidget;
-                var dotHit = new Border
-                {
-                    Width = 14,
-                    Height = dotHeight,
-                    Background = Brushes.Transparent,
-                    Cursor = Cursors.Hand,
-                    ToolTip = new WidgetConfig { Type = wt }.DisplayName,
-                    Child = new Ellipse
-                    {
-                        Width = active ? 5.2 : 4.0,
-                        Height = active ? 5.2 : 4.0,
-                        Fill = new SolidColorBrush(active ? Colors.White : Color.FromRgb(95, 95, 102)),
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center
-                    }
-                };
-                var target = wt;
-                dotHit.MouseLeftButtonUp += (_, e) =>
-                {
-                    SelectWidget(target, animate: true);
-                    e.Handled = true;
-                };
-                WidgetDotsPanel.Children.Add(dotHit);
-            }
+            SelectWidget(enabled[0], animate: false);
+            return;
         }
+
+        bool hasChoices = enabled.Count > 1;
+        var panel = useIconStrip ? BottomIconStripPanel : WidgetDotsPanel;
+        bool focusInNavigation = BottomIconStripPanel.IsKeyboardFocusWithin || WidgetDotsPanel.IsKeyboardFocusWithin;
+        DotsColDef.Width = new GridLength(hasChoices && !useIconStrip ? 27 : 0);
+        WidgetDotRail.Visibility = hasChoices && !useIconStrip ? Visibility.Visible : Visibility.Collapsed;
+        BottomIconStripBar.Visibility = hasChoices && useIconStrip ? Visibility.Visible : Visibility.Collapsed;
+
+        bool rebuild = _navigationUsesIcons != useIconStrip || !_navigationWidgets.SequenceEqual(enabled);
+        if (rebuild)
+        {
+            _navigationWidgets = enabled;
+            _navigationUsesIcons = useIconStrip;
+            WidgetDotsPanel.Children.Clear();
+            BottomIconStripPanel.Children.Clear();
+            if (hasChoices)
+                foreach (var widget in enabled)
+                    panel.Children.Add(CreateNavigationChoice(widget, useIconStrip));
+        }
+
+        if (!hasChoices) return;
+
+        for (int i = 0; i < enabled.Count; i++)
+        {
+            var button = (RadioButton)panel.Children[i];
+            button.IsChecked = i == selected;
+            button.IsTabStop = i == selected;
+            if (i == selected && focusInNavigation) button.Focus();
+        }
+
+        if (rebuild || !animateIndicator || !AreAnimationsActive)
+        {
+            _navigationIndex.Snap(selected);
+            PositionNavigationIndicator();
+        }
+        else if (_navigationIndex.Target != selected)
+        {
+            _navigationIndex.Target = selected;
+            StartSpringLoop();
+        }
+    }
+
+    private RadioButton CreateNavigationChoice(WidgetType widget, bool useIcon)
+    {
+        var config = new WidgetConfig { Type = widget };
+        var choice = new RadioButton
+        {
+            Style = (Style)FindResource("WidgetNavigationChoice"),
+            Width = useIcon ? StripItemWidth : 24,
+            Height = useIcon ? 28 : DotRowHeight,
+            Margin = useIcon ? new Thickness(StripItemMargin, 0, StripItemMargin, 0) : new Thickness(0),
+            ToolTip = config.DisplayName,
+            Content = useIcon ? SymbolIcon.Create(config.Glyph, 16) : new Border
+            {
+                Width = 4,
+                Height = 4,
+                CornerRadius = new CornerRadius(2),
+                Background = (Brush)FindResource("TextMutedBrush")
+            }
+        };
+        AutomationProperties.SetName(choice, config.DisplayName);
+        choice.Checked += (_, _) =>
+        {
+            if (_activeWidget != widget) SelectWidget(widget, animate: true);
+        };
+        return choice;
+    }
+
+    private void PositionNavigationIndicator()
+    {
+        if (_navigationWidgets.Count <= 1) return;
+
+        var index = Math.Clamp(_navigationIndex.Value, -0.1, _navigationWidgets.Count - 0.9);
+        if (_navigationUsesIcons)
+            BottomStripIndicatorX.X = StripItemMargin + index * (StripItemWidth + 2 * StripItemMargin);
         else
-        {
-            foreach (var wt in enabled)
-            {
-                bool active = wt == _activeWidget;
-                var cfg = new WidgetConfig { Type = wt };
-                var pill = new Border
-                {
-                    Width = 34,
-                    Height = 28,
-                    CornerRadius = new CornerRadius(8),
-                    Background = active ? new SolidColorBrush(Color.FromArgb(38, 255, 255, 255)) : Brushes.Transparent,
-                    Margin = new Thickness(2, 0, 2, 0),
-                    Cursor = Cursors.Hand,
-                    ToolTip = cfg.DisplayName,
-                    Child = new SymbolIcon
-                    {
-                        Glyph = cfg.Glyph,
-                        IconSize = 16,
-                        Foreground = new SolidColorBrush(active ? Colors.White : Color.FromRgb(176, 176, 186))
-                    }
-                };
-                var target = wt;
-                pill.MouseLeftButtonUp += (_, e) =>
-                {
-                    SelectWidget(target, animate: true);
-                    e.Handled = true;
-                };
-                BottomIconStripPanel.Children.Add(pill);
-            }
-        }
+            DotIndicatorShift.Y = index * DotRowHeight;
     }
 
     private void OnWindowDragEnter(object sender, DragEventArgs e)
@@ -1643,7 +1825,9 @@ public partial class IslandWindow : Window
             return;
         }
 
-        if (Keyboard.FocusedElement is TextBox) return;
+        if (Keyboard.Modifiers != ModifierKeys.None) return;
+        if (Keyboard.FocusedElement is TextBoxBase or PasswordBox or RangeBase or Selector
+            or RotaryVolumeDial or StudioFaderSlider) return;
 
         if (e.Key is Key.Right or Key.Down)
         {
@@ -1672,7 +1856,8 @@ public partial class IslandWindow : Window
         _isPointerDown = true;
         _isDragging = false;
         _dragStartedFromBump = true;
-        _pointerDownScreen = PointToScreen(e.GetPosition(this));
+        _pointerDownY = e.GetPosition(this).Y;
+        _dragStartFloat = _springFloat.Value;
         _dragStartTop = 0;
         _dragStartH = 0;
         _dragStartTime = DateTimeOffset.UtcNow;
@@ -1689,19 +1874,20 @@ public partial class IslandWindow : Window
         _isPointerDown = true;
         _isDragging = false;
         _dragStartedFromBump = false;
-        _pointerDownScreen = PointToScreen(e.GetPosition(this));
+        _pointerDownY = e.GetPosition(this).Y;
+        _dragStartFloat = _springFloat.Value;
         _dragStartTop = _springTop.Value;
         _dragStartH = _springH.Value;
         _dragStartTime = DateTimeOffset.UtcNow;
         Chrome.CaptureMouse();
+        if (_mode == IslandDisplayMode.Closed) UpdateSpringTargets();
         e.Handled = true;
     }
 
     private void OnIslandMouseMove(object sender, MouseEventArgs e)
     {
         if (!_isPointerDown) return;
-        var curr = PointToScreen(e.GetPosition(this));
-        var dy = curr.Y - _pointerDownScreen.Y;
+        var dy = e.GetPosition(this).Y - _pointerDownY;
 
         if (!_isDragging && Math.Abs(dy) > 7)
             _isDragging = true;
@@ -1722,33 +1908,44 @@ public partial class IslandWindow : Window
             return;
         }
 
+        ApplyIslandDrag(dy);
+    }
+
+    private void ApplyIslandDrag(double dy)
+    {
+        double top = _dragStartTop;
+        double height = _dragStartH;
+        double progress = _dragStartFloat;
+        bool canSwitch = _settings.Current.AllowDragShapeSwitch;
+
         if (dy < 0)
         {
-            var up = -dy;
-            if (_settings.Current.Shape == IslandShape.Floating && _settings.Current.AllowDragShapeSwitch && up < 22)
-            {
-                var p = 1.0 - up / 22.0;
-                _springTop.Snap(FloatingTopGap * p);
-                _springFloat.Snap(p);
-            }
-            else
-            {
-                var shrink = Math.Clamp(up / 60.0, 0, 0.88);
-                _springH.Snap(Math.Max(6, _dragStartH * (1.0 - shrink)));
-                _springTop.Snap(Math.Max(0, _dragStartTop * (1.0 - shrink)));
-                _springFloat.Snap(Math.Max(0, _springFloat.Value * (1.0 - shrink)));
-            }
-            ApplySpringValuesToVisuals();
+            var dockDistance = canSwitch && _settings.Current.Shape == IslandShape.Floating ? 22.0 : 0.0;
+            var dock = dockDistance > 0 ? Math.Min(1, -dy / dockDistance) : 0;
+            var shrink = Math.Clamp((-dy - dockDistance) / 60.0, 0, 0.88);
+            height = Math.Max(6, height * (1 - shrink));
+            top *= (1 - dock) * (1 - shrink);
+            progress *= (1 - dock) * (1 - shrink);
         }
-        else if (dy > 0 && _settings.Current.AllowDragShapeSwitch)
+        else if (canSwitch)
         {
-            var detach = Math.Clamp(dy / 42.0, 0, 1.0);
-            var targetTop = Math.Min(22, _dragStartTop + dy * 0.35);
-            _springTop.Snap(targetTop);
+            top = Math.Min(22, top + dy * 0.35);
             if (_settings.Current.Shape == IslandShape.Notch)
-                _springFloat.Snap(detach);
-            ApplySpringValuesToVisuals();
+                progress += (1 - progress) * Math.Min(1, dy / 42);
         }
+
+        _springTop.Snap(top);
+        _springH.Snap(height);
+        _springFloat.Snap(progress);
+        ApplySpringValuesToVisuals();
+    }
+
+    private void OnIslandLostCapture(object sender, MouseEventArgs e)
+    {
+        if (!_isPointerDown) return;
+        _isPointerDown = false;
+        _isDragging = false;
+        UpdateSpringTargets();
     }
 
     private void OnIslandMouseUp(object sender, MouseButtonEventArgs e)
@@ -1758,8 +1955,7 @@ public partial class IslandWindow : Window
         Chrome.ReleaseMouseCapture();
         HiddenBumpHitZone.ReleaseMouseCapture();
 
-        var curr = PointToScreen(e.GetPosition(this));
-        var dy = curr.Y - _pointerDownScreen.Y;
+        var dy = e.GetPosition(this).Y - _pointerDownY;
         var elapsedSec = Math.Max(0.05, (DateTimeOffset.UtcNow - _dragStartTime).TotalSeconds);
         var velocityY = dy / elapsedSec;
 
@@ -1806,6 +2002,12 @@ public partial class IslandWindow : Window
         }
 
         UpdateSpringTargets();
+        if (AreAnimationsActive)
+        {
+            var kick = Math.Clamp(velocityY * 0.35, -240, 240);
+            _springH.Impulse(kick);
+            _springTop.Impulse(kick * 0.25);
+        }
     }
 
     private void OnIslandMouseEnter(object sender, MouseEventArgs e)
@@ -1942,7 +2144,7 @@ public partial class IslandWindow : Window
     {
         while (obj is not null)
         {
-            if (obj is Button or TextBox or RotaryVolumeDial or StudioFaderSlider or ScrollBar)
+            if (obj is ButtonBase or TextBoxBase or RotaryVolumeDial or StudioFaderSlider or RangeBase or Selector)
                 return true;
             if (obj is FrameworkElement fe && (fe.Cursor == Cursors.Hand || fe.Name == "SeekTrackHitArea" || fe.Name == "AppVolumeTrack"))
                 return true;

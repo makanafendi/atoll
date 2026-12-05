@@ -22,16 +22,20 @@ public sealed class SettingsService
     public AppSettings Current { get; private set; }
 
     public event EventHandler<AppSettings>? SettingsChanged;
+    private readonly bool _manageStartup;
 
-    public SettingsService()
+    public SettingsService() : this(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Atoll"), true)
+    { }
+
+    internal SettingsService(string dataDirectory, bool manageStartup)
     {
-        DataDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Atoll");
+        _manageStartup = manageStartup;
+        DataDirectory = dataDirectory;
         Directory.CreateDirectory(DataDirectory);
         SettingsPath = Path.Combine(DataDirectory, "settings.json");
         Current = Load();
-        ApplyStartupRegistry(Current.StartWithWindows);
+        if (_manageStartup) ApplyStartupRegistry(Current.StartWithWindows);
     }
 
     private AppSettings Load()
@@ -45,6 +49,9 @@ public sealed class SettingsService
                 if (loaded is not null)
                 {
                     EnsureAllWidgetsPresent(loaded);
+                    loaded.CalendarIcsUrls ??= [];
+                    loaded.WorldCities ??= [];
+                    loaded.WorldCities.RemoveAll(city => city is null || string.IsNullOrWhiteSpace(city.TimeZoneId));
                     if (loaded.WorldCities.Count == 0)
                         loaded.WorldCities = AppSettings.CreateDefaultCities();
                     return loaded;
@@ -66,6 +73,8 @@ public sealed class SettingsService
     private static void EnsureAllWidgetsPresent(AppSettings settings)
     {
         settings.Widgets ??= [];
+        var seen = new HashSet<WidgetType>();
+        settings.Widgets.RemoveAll(w => w is null || !Enum.IsDefined(w.Type) || !seen.Add(w.Type));
         foreach (WidgetType wt in Enum.GetValues<WidgetType>())
         {
             if (settings.Widgets.All(w => w.Type != wt))
@@ -76,7 +85,7 @@ public sealed class SettingsService
     public void Save()
     {
         SaveInternal(Current);
-        ApplyStartupRegistry(Current.StartWithWindows);
+        if (_manageStartup) ApplyStartupRegistry(Current.StartWithWindows);
         SettingsChanged?.Invoke(this, Current);
     }
 

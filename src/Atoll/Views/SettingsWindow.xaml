@@ -63,7 +63,7 @@
             <Setter Property="BorderThickness" Value="1.2" />
             <Setter Property="Padding" Value="12,10" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Focusable" Value="True" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -116,7 +116,11 @@
                                          Fill="#C6C6D2"
                                          HorizontalAlignment="Left"
                                          VerticalAlignment="Center"
-                                         Margin="2,0,0,0" />
+                                         Margin="2,0,0,0">
+                                    <Ellipse.RenderTransform>
+                                        <TranslateTransform x:Name="ThumbShift" X="0" />
+                                    </Ellipse.RenderTransform>
+                                </Ellipse>
                             </Border>
                         </Grid>
                         <ControlTemplate.Triggers>
@@ -124,8 +128,28 @@
                                 <Setter TargetName="Track" Property="Background" Value="#F2F2F7" />
                                 <Setter TargetName="Track" Property="BorderBrush" Value="#F2F2F7" />
                                 <Setter TargetName="Thumb" Property="Fill" Value="#0A0A0D" />
-                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right" />
-                                <Setter TargetName="Thumb" Property="Margin" Value="0,0,2,0" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ThumbShift" Storyboard.TargetProperty="X" To="18" Duration="0:0:0.20">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <BackEase EasingMode="EaseOut" Amplitude="0.28" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ThumbShift" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.18">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <BackEase EasingMode="EaseOut" Amplitude="0.22" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Track" Property="BorderBrush" Value="#66FFFFFF" />
@@ -325,7 +349,10 @@
                         <TextBlock x:Name="UpdateNotesBody" Text="" Foreground="#C8C8D4" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
                     </StackPanel>
                 </Border>
-                <Grid>
+                <Grid x:Name="SettingsPagesHost">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="SettingsPageShift" X="0" Y="0" />
+                    </Grid.RenderTransform>
                     <StackPanel x:Name="PageAppearance">
                         <TextBlock Text="Appearance" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,14" />
 
