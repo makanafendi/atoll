@@ -8,5 +8,6 @@ tools/innosetup/
 *.user
 *.suo
 *.zip
+*_wpftmp.csproj
 pending-notes.txt
 microsoft.system.package.metadata/
