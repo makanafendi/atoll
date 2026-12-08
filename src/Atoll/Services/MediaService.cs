@@ -16,6 +16,7 @@ public sealed class MediaService : IDisposable
     private string? _preferredSourceAppId;
     private string _lastTrackKey = "";
     private Color? _heldAccent;
+    private ImageSource? _heldThumbnail;
     private bool _disposed;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
 
@@ -136,9 +137,12 @@ public sealed class MediaService : IDisposable
             var session = _currentSession ?? _manager?.GetCurrentSession();
             if (session is null)
             {
+                if (!Current.HasSession) return;
                 var empty = new MediaTrackInfo();
                 Current = empty;
                 _lastTrackKey = "";
+                _heldAccent = null;
+                _heldThumbnail = null;
                 StateChanged?.Invoke(this, empty);
                 return;
             }
@@ -164,14 +168,28 @@ public sealed class MediaService : IDisposable
             var album = props?.AlbumTitle?.Trim() ?? "";
             var sourceId = session.SourceAppUserModelId ?? "";
             var appDisplay = FormatSourceAppName(sourceId);
+            var candidateKey = $"{sourceId}|{rawTitle}|{artist}";
+            var sameTrack = !string.IsNullOrEmpty(rawTitle) &&
+                            string.Equals(_lastTrackKey, candidateKey, StringComparison.Ordinal);
 
-            ImageSource? thumb = null;
-            Color? accent = null;
-            if (props?.Thumbnail is not null)
+            ImageSource? thumb = sameTrack ? _heldThumbnail : null;
+            Color? accent = sameTrack ? _heldAccent : null;
+            if (props?.Thumbnail is not null && (!sameTrack || thumb is null))
             {
                 thumb = await LoadThumbnailAsync(props.Thumbnail);
                 if (thumb is BitmapSource bmp)
                     accent = ExtractVibrantAccent(bmp);
+            }
+            if (sameTrack)
+            {
+                if (_heldAccent.HasValue) accent = _heldAccent;
+                else _heldAccent = accent;
+                if (_heldThumbnail is null) _heldThumbnail = thumb;
+            }
+            else
+            {
+                _heldAccent = accent;
+                _heldThumbnail = thumb;
             }
 
             var repeatMode = playback?.AutoRepeatMode switch
@@ -180,13 +198,6 @@ public sealed class MediaService : IDisposable
                 MediaPlaybackAutoRepeatMode.List => "List",
                 _ => "None"
             };
-
-            var sameTrack = !string.IsNullOrEmpty(rawTitle) &&
-                            string.Equals(_lastTrackKey, $"{sourceId}|{rawTitle}|{artist}", StringComparison.Ordinal);
-            if (sameTrack && _heldAccent.HasValue)
-                accent = _heldAccent;
-            else
-                _heldAccent = accent;
 
             var info = new MediaTrackInfo
             {
@@ -210,9 +221,29 @@ public sealed class MediaService : IDisposable
                 LastPositionUpdateUtc = timeline?.LastUpdatedTime ?? DateTimeOffset.UtcNow
             };
 
+            var prev = Current;
             var isNewTrack = !string.IsNullOrEmpty(info.Title) &&
                              info.HasSession &&
                              !string.Equals(_lastTrackKey, info.TrackKey, StringComparison.Ordinal);
+
+            var positionJumped = Math.Abs((info.Position - prev.EstimatedPosition).TotalSeconds) > 1.5;
+            var visualOrControlChanged =
+                isNewTrack ||
+                prev.HasSession != info.HasSession ||
+                prev.IsPlaying != info.IsPlaying ||
+                prev.Title != info.Title ||
+                prev.Artist != info.Artist ||
+                prev.Album != info.Album ||
+                prev.SourceAppId != info.SourceAppId ||
+                prev.Duration != info.Duration ||
+                prev.CanPlayPause != info.CanPlayPause ||
+                prev.CanNext != info.CanNext ||
+                prev.CanPrevious != info.CanPrevious ||
+                prev.CanSeek != info.CanSeek ||
+                prev.IsShuffleEnabled != info.IsShuffleEnabled ||
+                prev.RepeatMode != info.RepeatMode ||
+                !ReferenceEquals(prev.Thumbnail, info.Thumbnail) ||
+                positionJumped;
 
             Current = info;
             if (isNewTrack)
@@ -220,7 +251,8 @@ public sealed class MediaService : IDisposable
                 _lastTrackKey = info.TrackKey;
                 TrackChanged?.Invoke(this, info);
             }
-            StateChanged?.Invoke(this, info);
+            if (visualOrControlChanged)
+                StateChanged?.Invoke(this, info);
         }
         catch
         {
@@ -387,20 +419,31 @@ public sealed class MediaService : IDisposable
         var hint = FormatSourceAppName(appId).ToLowerInvariant();
         try
         {
-            foreach (var proc in Process.GetProcesses())
+            var procs = Process.GetProcesses();
+            try
             {
-                try
+                foreach (var proc in procs)
                 {
-                    if (proc.MainWindowHandle == IntPtr.Zero) continue;
-                    var pname = proc.ProcessName.ToLowerInvariant();
-                    if (pname.Contains(hint) || hint.Contains(pname) ||
-                        appId.Contains(pname, StringComparison.OrdinalIgnoreCase))
+                    try
                     {
-                        NativeMethods.FocusProcessWindow(proc.Id);
-                        return;
+                        if (proc.MainWindowHandle == IntPtr.Zero) continue;
+                        var pname = proc.ProcessName.ToLowerInvariant();
+                        if (pname.Contains(hint) || hint.Contains(pname) ||
+                            appId.Contains(pname, StringComparison.OrdinalIgnoreCase))
+                        {
+                            NativeMethods.FocusProcessWindow(proc.Id);
+                            return;
+                        }
                     }
+                    catch { }
                 }
-                catch { }
+            }
+            finally
+            {
+                foreach (var proc in procs)
+                {
+                    try { proc.Dispose(); } catch { }
+                }
             }
         }
         catch { }

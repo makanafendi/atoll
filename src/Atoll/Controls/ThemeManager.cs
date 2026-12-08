@@ -6,10 +6,14 @@ namespace Atoll.Controls;
 
 public static class ThemeManager
 {
+    private static IslandThemePreset? _appliedPreset;
+
     public static void Apply(IslandThemePreset preset)
     {
+        if (_appliedPreset == preset) return;
         var res = Application.Current?.Resources;
         if (res is null) return;
+        _appliedPreset = preset;
 
         switch (preset)
         {

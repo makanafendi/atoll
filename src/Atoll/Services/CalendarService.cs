@@ -148,6 +148,7 @@ public sealed class CalendarService : IDisposable
 
     private void CheckUpcomingMeetingPeeks()
     {
+        if (_localEvents.Count == 0 && _feedEvents.Count == 0) return;
         var peekMins = Math.Clamp(_settings.Current.CalendarPeekMinutesBefore, 1, 60);
         var now = DateTimeOffset.Now;
 

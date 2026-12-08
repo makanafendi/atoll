@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using Atoll.Models;
 
 namespace Atoll.Services;
@@ -17,6 +18,7 @@ public sealed class FullscreenMonitorService : IDisposable
     private readonly SettingsService _settings;
     private readonly DispatcherTimer _timer;
     private readonly uint _ownPid = (uint)Environment.ProcessId;
+    private Screen[] _screens = Screen.AllScreens;
     private ScreenEnvironmentState _last = new(false, false, false, false, false);
 
     public ScreenEnvironmentState Current => _last;
@@ -27,9 +29,15 @@ public sealed class FullscreenMonitorService : IDisposable
         _settings = settings;
         _timer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromMilliseconds(220)
+            Interval = TimeSpan.FromMilliseconds(260)
         };
         _timer.Tick += (_, _) => Poll();
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        try { _screens = Screen.AllScreens; } catch { }
     }
 
     public void Start() => _timer.Start();
@@ -37,14 +45,20 @@ public sealed class FullscreenMonitorService : IDisposable
 
     public Screen GetTargetScreen()
     {
+        var screens = _screens;
+        if (screens.Length == 0)
+        {
+            screens = Screen.AllScreens;
+            _screens = screens;
+        }
         var preferred = _settings.Current.PreferredDisplayDeviceName;
         if (!string.IsNullOrWhiteSpace(preferred))
         {
-            var match = Screen.AllScreens.FirstOrDefault(s =>
+            var match = screens.FirstOrDefault(s =>
                 string.Equals(s.DeviceName, preferred, StringComparison.OrdinalIgnoreCase));
             if (match is not null) return match;
         }
-        return Screen.PrimaryScreen ?? Screen.AllScreens[0];
+        return Screen.PrimaryScreen ?? screens[0];
     }
 
     private void Poll()
@@ -125,5 +139,9 @@ public sealed class FullscreenMonitorService : IDisposable
     private static bool IsShellDesktopClass(string cls) =>
         cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "Windows.UI.Core.CoreWindow";
 
-    public void Dispose() => _timer.Stop();
+    public void Dispose()
+    {
+        _timer.Stop();
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+    }
 }

@@ -1,9 +1,8 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "notes": [
-    "The island follows your drag between Notch and Floating, with smoother widget transitions.",
-    "Search notes and checklists, track checklist progress, and retry a failed save.",
-    "Clipboard history preserves long text and whitespace and shows whether a copy succeeded.",
-    "Adjust the volume dial and app faders with the keyboard or Windows UI Automation."
+    "Only track and scan coding agents whose hooks you actually installed in Settings.",
+    "Disabled widgets no longer surface live pills or split bubbles on the closed island.",
+    "Smoother island animations and lower CPU/GPU use with cached shadows, geometries, media thumbnails, and async clipboard saves."
   ]
 }

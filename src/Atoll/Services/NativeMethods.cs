@@ -354,28 +354,43 @@ public static class NativeMethods
         }
     }
 
+    private static long _animationsCheckedTick;
+    private static bool _animationsEnabledCached = true;
+    private static long _batterySaverCheckedTick;
+    private static bool _batterySaverCached;
+
     public static bool AreWindowsAnimationsEnabled()
     {
+        var now = Environment.TickCount64;
+        if (now - _animationsCheckedTick < 2000)
+            return _animationsEnabledCached;
+        _animationsCheckedTick = now;
         try
         {
-            return SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, out var enabled, 0) && enabled;
+            _animationsEnabledCached = SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, out var enabled, 0) && enabled;
         }
         catch
         {
-            return true;
+            _animationsEnabledCached = true;
         }
+        return _animationsEnabledCached;
     }
 
     public static bool IsBatterySaverOn()
     {
+        var now = Environment.TickCount64;
+        if (now - _batterySaverCheckedTick < 2000)
+            return _batterySaverCached;
+        _batterySaverCheckedTick = now;
         try
         {
-            return GetSystemPowerStatus(out var status) && status.SystemStatusFlag == 1;
+            _batterySaverCached = GetSystemPowerStatus(out var status) && status.SystemStatusFlag == 1;
         }
         catch
         {
-            return false;
+            _batterySaverCached = false;
         }
+        return _batterySaverCached;
     }
 
     public static bool IsCursorHidden()

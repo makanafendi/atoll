@@ -4,8 +4,15 @@ $ProjPath = Join-Path $RepoRoot "src\Atoll\Atoll.csproj"
 $OutDir = Join-Path $RepoRoot "dist\Atoll"
 
 $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
-$dotnetExe = if ($dotnet) { $dotnet.Source } else { Join-Path $env:LOCALAPPDATA "Microsoft\dotnet\dotnet.exe" }
-if (-not (Test-Path $dotnetExe)) {
+$dotnetExe = if ($dotnet) {
+    $dotnet.Source
+} else {
+    @(
+        (Join-Path $env:ProgramFiles "dotnet\dotnet.exe"),
+        (Join-Path $env:LOCALAPPDATA "Microsoft\dotnet\dotnet.exe")
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $dotnetExe -or -not (Test-Path $dotnetExe)) {
     throw "dotnet SDK not found. Install .NET 9 SDK first."
 }
 

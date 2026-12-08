@@ -546,6 +546,13 @@ public partial class SettingsWindow : Window
         }
     }
 
+    public void NavigateTo(string pageTag)
+    {
+        if (string.Equals(pageTag, "Integrations", StringComparison.Ordinal))
+            RefreshIntegrationPanels();
+        SwitchPage(pageTag);
+    }
+
     private void SwitchPage(string tag, bool animate = false)
     {
         PageAppearance.Visibility = tag == "Appearance" ? Visibility.Visible : Visibility.Collapsed;

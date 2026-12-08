@@ -6,6 +6,16 @@ namespace Atoll.Controls;
 
 public static class Motion
 {
+    private static readonly CubicEase SharedFadeEase = CreateFrozenEase(new CubicEase { EasingMode = EasingMode.EaseOut });
+    private static readonly BackEase SharedSlideEase = CreateFrozenEase(new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.18 });
+    private static readonly BackEase SharedPageEase = CreateFrozenEase(new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.5 });
+
+    private static T CreateFrozenEase<T>(T ease) where T : EasingFunctionBase
+    {
+        ease.Freeze();
+        return ease;
+    }
+
     public static void RevealPage(UIElement page, TranslateTransform shift, bool forward, bool animate)
     {
         if (!animate)
@@ -18,24 +28,31 @@ public static class Motion
         shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(forward ? 12 : -12, 0,
             TimeSpan.FromMilliseconds(220))
         {
-            EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.5 },
+            EasingFunction = SharedPageEase,
             FillBehavior = FillBehavior.Stop
         });
         page.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.6, 1, TimeSpan.FromMilliseconds(145))
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            EasingFunction = SharedFadeEase,
             FillBehavior = FillBehavior.Stop
         });
     }
 
     public static void StaggerIn(IEnumerable<UIElement> items, double stepMs = 26, double maxDelayMs = 200, double distance = 10)
     {
-        var fadeEase = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var slideEase = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.18 };
+        const int maxAnimatedItems = 12;
         var index = 0;
 
         foreach (var item in items)
         {
+            if (index >= maxAnimatedItems)
+            {
+                item.BeginAnimation(UIElement.OpacityProperty, null);
+                item.Opacity = 1;
+                item.RenderTransform = Transform.Identity;
+                continue;
+            }
+
             var delay = TimeSpan.FromMilliseconds(Math.Min(index * stepMs, maxDelayMs));
             index++;
 
@@ -47,7 +64,7 @@ public static class Motion
             var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240))
             {
                 BeginTime = delay,
-                EasingFunction = fadeEase
+                EasingFunction = SharedFadeEase
             };
             fade.Completed += (_, _) =>
             {
@@ -59,7 +76,7 @@ public static class Motion
             var slide = new DoubleAnimation(distance, 0, TimeSpan.FromMilliseconds(300))
             {
                 BeginTime = delay,
-                EasingFunction = slideEase
+                EasingFunction = SharedSlideEase
             };
             slide.Completed += (_, _) => target.RenderTransform = Transform.Identity;
             shift.BeginAnimation(TranslateTransform.YProperty, slide);

@@ -11,6 +11,11 @@ namespace Atoll.Views.Widgets;
 
 public partial class VolumeMixerWidget : UserControl, IWidgetEscapeHandler
 {
+    private static readonly SolidColorBrush ModeIdleBrush = Freeze(Color.FromRgb(138, 138, 152));
+    private static readonly SolidColorBrush EmptyAppsBrush = Freeze(Color.FromRgb(146, 146, 158));
+
+    private static SolidColorBrush Freeze(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
     private readonly AudioService _audio;
     private readonly SoundEffectsService _sounds;
     private bool _isMicMode;
@@ -75,8 +80,8 @@ public partial class VolumeMixerWidget : UserControl, IWidgetEscapeHandler
             UpdateMasterReadout(_audio.MasterVolume, _audio.IsMasterMuted);
         }
 
-        OutputModeBtn.Foreground = new SolidColorBrush(!_isMicMode ? Colors.White : Color.FromRgb(138, 138, 152));
-        MicModeBtn.Foreground = new SolidColorBrush(_isMicMode ? Colors.White : Color.FromRgb(138, 138, 152));
+        OutputModeBtn.Foreground = !_isMicMode ? Brushes.White : ModeIdleBrush;
+        MicModeBtn.Foreground = _isMicMode ? Brushes.White : ModeIdleBrush;
 
         AppFadersPanel.Children.Clear();
 
@@ -85,7 +90,7 @@ public partial class VolumeMixerWidget : UserControl, IWidgetEscapeHandler
             AppFadersPanel.Children.Add(new TextBlock
             {
                 Text = "No active audio apps",
-                Foreground = new SolidColorBrush(Color.FromRgb(146, 146, 158)),
+                Foreground = EmptyAppsBrush,
                 FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(16, 0, 0, 0)

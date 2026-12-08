@@ -32,7 +32,7 @@ public sealed class HardwareHudService : IDisposable
         _settings = settings;
         _pollTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromMilliseconds(220)
+            Interval = TimeSpan.FromMilliseconds(300)
         };
         _pollTimer.Tick += (_, _) => Poll();
     }
@@ -100,7 +100,7 @@ public sealed class HardwareHudService : IDisposable
             }
         }
 
-        if (_pollCounter % 22 == 0)
+        if (_pollCounter % 16 == 0)
             CheckPowerState();
     }
 

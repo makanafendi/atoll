@@ -10,6 +10,20 @@ namespace Atoll.Views.Widgets;
 
 public partial class InboxWidget : UserControl, IWidgetEntrance
 {
+    private static readonly SolidColorBrush PillIdleBg = Freeze(Color.FromRgb(25, 25, 30));
+    private static readonly SolidColorBrush PillActiveFg = Freeze(Color.FromRgb(12, 12, 14));
+    private static readonly SolidColorBrush BadgeBg = Freeze(Color.FromArgb(42, 255, 255, 255));
+    private static readonly SolidColorBrush TitleBrush = Freeze(Color.FromRgb(245, 245, 247));
+    private static readonly SolidColorBrush BodyBrush = Freeze(Color.FromRgb(166, 166, 178));
+    private static readonly SolidColorBrush TimeBrush = Freeze(Color.FromRgb(146, 146, 158));
+    private static readonly SolidColorBrush DismissBg = Freeze(Color.FromRgb(34, 34, 40));
+    private static readonly SolidColorBrush DismissBorder = Freeze(Color.FromArgb(32, 255, 255, 255));
+    private static readonly SolidColorBrush RowHoverBg = Freeze(Color.FromArgb(22, 255, 255, 255));
+    private static readonly SolidColorBrush FallbackBorder = Freeze(Color.FromArgb(26, 255, 255, 255));
+    private static readonly SolidColorBrush FallbackAccent = Freeze(Color.FromRgb(90, 200, 250));
+
+    private static SolidColorBrush Freeze(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
     private readonly NotificationService _notifications;
     private string? _selectedAppKey;
 
@@ -79,7 +93,7 @@ public partial class InboxWidget : UserControl, IWidgetEntrance
     private UIElement BuildFilterPill(string? appKey, string tooltip, string glyph, ImageSource? icon, string accentHex, FontFamily iconFont)
     {
         bool active = _selectedAppKey == appKey;
-        var cardBorder = TryFindResource("CardBorderBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(26, 255, 255, 255));
+        var cardBorder = TryFindResource("CardBorderBrush") as Brush ?? FallbackBorder;
         var pill = new Border
         {
             Width = 32,
@@ -90,9 +104,7 @@ public partial class InboxWidget : UserControl, IWidgetEntrance
             ToolTip = tooltip,
             BorderBrush = active ? Brushes.Transparent : cardBorder,
             BorderThickness = new Thickness(1),
-            Background = active
-                ? Brushes.White
-                : new SolidColorBrush(Color.FromRgb(25, 25, 30))
+            Background = active ? Brushes.White : PillIdleBg
         };
 
         if (icon is not null)
@@ -108,7 +120,7 @@ public partial class InboxWidget : UserControl, IWidgetEntrance
         else
         {
             var fg = active
-                ? new SolidColorBrush(Color.FromRgb(12, 12, 14))
+                ? PillActiveFg
                 : (appKey is null ? Brushes.White : BrushFromHex(accentHex));
 
             pill.Child = SymbolIcon.Create(glyph, 16, fg);
@@ -143,7 +155,7 @@ public partial class InboxWidget : UserControl, IWidgetEntrance
             Width = 24,
             Height = 24,
             CornerRadius = new CornerRadius(7),
-            Background = new SolidColorBrush(Color.FromArgb(42, 255, 255, 255)),
+            Background = BadgeBg,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -161,7 +173,7 @@ public partial class InboxWidget : UserControl, IWidgetEntrance
         textStack.Children.Add(new TextBlock
         {
             Text = item.Title,
-            Foreground = new SolidColorBrush(Color.FromRgb(245, 245, 247)),
+            Foreground = TitleBrush,
             FontSize = 12.5,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.WordEllipsis,
@@ -173,7 +185,7 @@ public partial class InboxWidget : UserControl, IWidgetEntrance
             textStack.Children.Add(new TextBlock
             {
                 Text = item.Body,
-                Foreground = new SolidColorBrush(Color.FromRgb(166, 166, 178)),
+                Foreground = BodyBrush,
                 FontSize = 11.5,
                 TextWrapping = TextWrapping.Wrap,
                 TextTrimming = TextTrimming.WordEllipsis,
@@ -187,7 +199,7 @@ public partial class InboxWidget : UserControl, IWidgetEntrance
         var timeText = new TextBlock
         {
             Text = item.RelativeTime,
-            Foreground = new SolidColorBrush(Color.FromRgb(146, 146, 158)),
+            Foreground = TimeBrush,
             FontSize = 11,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -196,8 +208,8 @@ public partial class InboxWidget : UserControl, IWidgetEntrance
             Width = 24,
             Height = 24,
             CornerRadius = new CornerRadius(11),
-            Background = new SolidColorBrush(Color.FromRgb(34, 34, 40)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(32, 255, 255, 255)),
+            Background = DismissBg,
+            BorderBrush = DismissBorder,
             BorderThickness = new Thickness(1),
             Cursor = Cursors.Hand,
             Visibility = Visibility.Collapsed,
@@ -218,7 +230,7 @@ public partial class InboxWidget : UserControl, IWidgetEntrance
         rowBorder.Child = grid;
         rowBorder.MouseEnter += (_, _) =>
         {
-            rowBorder.Background = new SolidColorBrush(Color.FromArgb(22, 255, 255, 255));
+            rowBorder.Background = RowHoverBg;
             timeText.Visibility = Visibility.Collapsed;
             dismissBtn.Visibility = Visibility.Visible;
         };
@@ -234,8 +246,8 @@ public partial class InboxWidget : UserControl, IWidgetEntrance
 
     private static SolidColorBrush BrushFromHex(string hex)
     {
-        try { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); }
-        catch { return new SolidColorBrush(Color.FromRgb(90, 200, 250)); }
+        try { return Freeze((Color)ColorConverter.ConvertFromString(hex)); }
+        catch { return FallbackAccent; }
     }
 
     private void OnClearClick(object sender, RoutedEventArgs e) => _notifications.ClearAll(_selectedAppKey);

@@ -13,6 +13,7 @@ public sealed record AgentDecision(string Decision, string? Message = null);
 public sealed class ClaudeCodeService : IDisposable
 {
     private readonly SettingsService _settings;
+    private readonly string? _userProfileOverride;
     private readonly ConcurrentDictionary<string, AgentSession> _sessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, TaskCompletionSource<AgentDecision>> _pendingDecisions = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _scanTimer;
@@ -38,14 +39,15 @@ public sealed class ClaudeCodeService : IDisposable
     public event EventHandler? SessionsChanged;
     public event EventHandler<AgentSession>? AttentionRequested;
 
-    public ClaudeCodeService(SettingsService settings)
+    public ClaudeCodeService(SettingsService settings, string? userProfileOverride = null)
     {
         _settings = settings;
+        _userProfileOverride = userProfileOverride;
         _scanTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeSpan.FromSeconds(5)
         };
-        _scanTimer.Tick += (_, _) => _ = Task.Run(ScanAllAgents);
+        _scanTimer.Tick += (_, _) => _ = Task.Run(() => ScanAllAgents());
     }
 
     public void Start()
@@ -56,13 +58,13 @@ public sealed class ClaudeCodeService : IDisposable
             if (agent != CodingAgent.ClaudeCode && AreHooksInstalled(agent))
                 WriteAgentHookScript(agent);
         }
-        _ = Task.Run(ScanAllAgents);
+        _ = Task.Run(() => ScanAllAgents());
         _scanTimer.Start();
     }
 
     public bool AreHooksInstalled(CodingAgent agent) => agent switch
     {
-        CodingAgent.ClaudeCode => AreClaudeHooksInstalled,
+        CodingAgent.ClaudeCode => AreClaudeHooksInstalled = FileContains(ClaudeSettingsPath(), "atoll-claude-hook"),
         CodingAgent.Codex => FileContains(CodexHooksPath, "atoll-codex-hook") || FileContains(CodexHooksPath, "-Agent Codex"),
         CodingAgent.Antigravity => FileContains(AntigravityHooksPath, "atoll-antigravity-hook") || FileContains(AntigravityHooksPath, "-Agent Antigravity"),
         CodingAgent.Cursor => FileContains(CursorHooksPath, "atoll-cursor-hook") || FileContains(CursorHooksPath, "-Agent Cursor"),
@@ -142,6 +144,8 @@ public sealed class ClaudeCodeService : IDisposable
                     throw new ArgumentOutOfRangeException(nameof(agent), agent, null);
             }
 
+            DeleteHookScript(agent);
+            ClearAgentSessions(agent);
             SessionsChanged?.Invoke(this, EventArgs.Empty);
             return (true, $"{CodingAgents.Display(agent)} removed");
         }
@@ -180,6 +184,7 @@ public sealed class ClaudeCodeService : IDisposable
         var changed = false;
         foreach (var session in _sessions.Values)
         {
+            if (session.IsSyntheticDemo) continue;
             if (!string.Equals(session.AgentKind, "Claude Code", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(session.AgentKind, "Claude", StringComparison.OrdinalIgnoreCase))
                 continue;
@@ -226,17 +231,23 @@ public sealed class ClaudeCodeService : IDisposable
         return changed;
     }
 
-    private void ScanAllAgents()
+    public void ScanAllAgents(bool forceFileScan = false)
     {
-        var changed = ExpireStaleSessions() | ClearClaudeWhenNotRunning();
-        if (DateTimeOffset.Now - _lastFileScan >= TimeSpan.FromSeconds(15))
+        var changed = !_sessions.IsEmpty && (ExpireStaleSessions() | ClearClaudeWhenNotRunning());
+        if (forceFileScan || DateTimeOffset.Now - _lastFileScan >= TimeSpan.FromSeconds(15))
         {
             _lastFileScan = DateTimeOffset.Now;
-            ScanLocalClaudeFiles();
-            ScanRecentFiles(Path.Combine(Profile(), ".codex", "sessions"), "*.jsonl", "Codex", "codex");
-            ScanRecentFiles(Path.Combine(Profile(), ".cursor", "projects"), "*.jsonl", "Cursor", "cursor");
-            ScanRecentFiles(Path.Combine(Profile(), ".gemini", "antigravity", "conversations"), "*.db", "Antigravity", "agy");
-            ScanRecentFiles(Path.Combine(Profile(), ".gemini", "antigravity-ide", "conversations"), "*.db", "Antigravity", "agy-ide");
+            if (AreHooksInstalled(CodingAgent.ClaudeCode))
+                ScanLocalClaudeFiles();
+            if (AreHooksInstalled(CodingAgent.Codex))
+                ScanRecentFiles(Path.Combine(Profile(), ".codex", "sessions"), "*.jsonl", "Codex", "codex");
+            if (AreHooksInstalled(CodingAgent.Cursor))
+                ScanRecentFiles(Path.Combine(Profile(), ".cursor", "projects"), "*.jsonl", "Cursor", "cursor");
+            if (AreHooksInstalled(CodingAgent.Antigravity))
+            {
+                ScanRecentFiles(Path.Combine(Profile(), ".gemini", "antigravity", "conversations"), "*.db", "Antigravity", "agy");
+                ScanRecentFiles(Path.Combine(Profile(), ".gemini", "antigravity-ide", "conversations"), "*.db", "Antigravity", "agy-ide");
+            }
         }
         if (changed)
             SessionsChanged?.Invoke(this, EventArgs.Empty);
@@ -244,20 +255,7 @@ public sealed class ClaudeCodeService : IDisposable
 
     public void CheckHookInstallation()
     {
-        try
-        {
-            var settingsFile = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".claude", "settings.json");
-            if (File.Exists(settingsFile))
-            {
-                var content = File.ReadAllText(settingsFile);
-                AreClaudeHooksInstalled = content.Contains("atoll-claude-hook", StringComparison.OrdinalIgnoreCase);
-                return;
-            }
-        }
-        catch { }
-        AreClaudeHooksInstalled = false;
+        AreClaudeHooksInstalled = FileContains(ClaudeSettingsPath(), "atoll-claude-hook");
     }
 
     public (bool Success, string Message) InstallClaudeHooks()
@@ -285,9 +283,8 @@ public sealed class ClaudeCodeService : IDisposable
             """;
             File.WriteAllText(scriptPath, psScript);
 
-            var claudeDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
-            Directory.CreateDirectory(claudeDir);
-            var claudeSettingsPath = Path.Combine(claudeDir, "settings.json");
+            var claudeSettingsPath = ClaudeSettingsPath();
+            Directory.CreateDirectory(Path.GetDirectoryName(claudeSettingsPath)!);
 
             JsonObject root;
             if (File.Exists(claudeSettingsPath))
@@ -701,7 +698,7 @@ public sealed class ClaudeCodeService : IDisposable
         return true;
     }
 
-    private static MeasuredAgentUsage ReadClaudeAllowance()
+    private MeasuredAgentUsage ReadClaudeAllowance()
     {
         var windows = new List<UsageAllowance>();
         var path = Path.Combine(Profile(), ".claude.json");
@@ -720,7 +717,7 @@ public sealed class ClaudeCodeService : IDisposable
         return new MeasuredAgentUsage { Name = "Claude Code", Allowances = windows };
     }
 
-    private static MeasuredAgentUsage ReadCodexAllowance()
+    private MeasuredAgentUsage ReadCodexAllowance()
     {
         var windows = new List<UsageAllowance>();
         var root = Path.Combine(Profile(), ".codex", "sessions");
@@ -741,12 +738,12 @@ public sealed class ClaudeCodeService : IDisposable
         return new MeasuredAgentUsage { Name = "Codex", Allowances = windows };
     }
 
-    private static MeasuredAgentUsage ReadCursorAllowance()
+    private MeasuredAgentUsage ReadCursorAllowance()
     {
         return ReadRateLimitAllowance("Cursor", Path.Combine(Profile(), ".cursor", "projects"));
     }
 
-    private static MeasuredAgentUsage ReadAntigravityAllowance()
+    private MeasuredAgentUsage ReadAntigravityAllowance()
     {
         var windows = new List<UsageAllowance>();
         foreach (var root in new[]
@@ -898,9 +895,7 @@ public sealed class ClaudeCodeService : IDisposable
     {
         try
         {
-            var claudeProjectsDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".claude", "projects");
+            var claudeProjectsDir = Path.Combine(Profile(), ".claude", "projects");
 
             if (!Directory.Exists(claudeProjectsDir)) return;
 
@@ -933,7 +928,7 @@ public sealed class ClaudeCodeService : IDisposable
                         ProjectName = project
                     });
 
-                    if (existing.PendingPrompt is null)
+                    if (existing.PendingPrompt is null && existing.State != AgentSessionState.Working)
                     {
                         existing.ProjectName = project;
                         if (!string.IsNullOrWhiteSpace(branch)) existing.GitBranch = branch;
@@ -1040,11 +1035,14 @@ public sealed class ClaudeCodeService : IDisposable
         catch { return ""; }
     }
 
-    private static string Profile() => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    private string Profile() =>
+        string.IsNullOrWhiteSpace(_userProfileOverride)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            : _userProfileOverride;
 
-    private static string CodexHooksPath => Path.Combine(Profile(), ".codex", "hooks.json");
-    private static string AntigravityHooksPath => Path.Combine(Profile(), ".gemini", "config", "hooks.json");
-    private static string CursorHooksPath => Path.Combine(Profile(), ".cursor", "hooks.json");
+    private string CodexHooksPath => Path.Combine(Profile(), ".codex", "hooks.json");
+    private string AntigravityHooksPath => Path.Combine(Profile(), ".gemini", "config", "hooks.json");
+    private string CursorHooksPath => Path.Combine(Profile(), ".cursor", "hooks.json");
 
     private static bool FileContains(string path, string marker)
     {
@@ -1108,7 +1106,7 @@ public sealed class ClaudeCodeService : IDisposable
         return $"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{scriptPath}\" -Agent {CodingAgents.Display(agent).Replace(" ", "")} -EventName";
     }
 
-    private static void MergeCodexHooks(string commandPrefix)
+    private void MergeCodexHooks(string commandPrefix)
     {
         var path = CodexHooksPath;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -1121,7 +1119,7 @@ public sealed class ClaudeCodeService : IDisposable
         File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    private static void MergeAntigravityHooks(string commandPrefix)
+    private void MergeAntigravityHooks(string commandPrefix)
     {
         var path = AntigravityHooksPath;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -1141,7 +1139,7 @@ public sealed class ClaudeCodeService : IDisposable
         File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    private static void MergeCursorHooks(string commandPrefix)
+    private void MergeCursorHooks(string commandPrefix)
     {
         var path = CursorHooksPath;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -1186,8 +1184,51 @@ public sealed class ClaudeCodeService : IDisposable
         });
     }
 
-    private static string ClaudeSettingsPath() =>
+    private string ClaudeSettingsPath() =>
         Path.Combine(Profile(), ".claude", "settings.json");
+
+    private void DeleteHookScript(CodingAgent agent)
+    {
+        var marker = agent switch
+        {
+            CodingAgent.ClaudeCode => "atoll-claude-hook",
+            CodingAgent.Codex => "atoll-codex-hook",
+            CodingAgent.Antigravity => "atoll-antigravity-hook",
+            CodingAgent.Cursor => "atoll-cursor-hook",
+            _ => null
+        };
+        if (marker is null) return;
+        try
+        {
+            var scriptPath = Path.Combine(_settings.DataDirectory, "hooks", marker + ".ps1");
+            if (File.Exists(scriptPath)) File.Delete(scriptPath);
+        }
+        catch { }
+    }
+
+    private void ClearAgentSessions(CodingAgent agent)
+    {
+        foreach (var kv in _sessions.ToArray())
+        {
+            if (kv.Value.IsSyntheticDemo || !MatchesAgent(kv.Value.AgentKind, agent))
+                continue;
+            if (_sessions.TryRemove(kv.Key, out var removed) && removed.PendingPrompt is { } pending)
+            {
+                if (_pendingDecisions.TryRemove(pending.RequestId, out var tcs))
+                    tcs.TrySetResult(new AgentDecision("deny", "Integration removed"));
+            }
+        }
+    }
+
+    private static bool MatchesAgent(string? agentKind, CodingAgent agent)
+    {
+        if (string.IsNullOrWhiteSpace(agentKind)) return false;
+        var display = CodingAgents.Display(agent);
+        var compact = display.Replace(" ", "");
+        return string.Equals(agentKind, display, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(agentKind, CodingAgents.Short(agent), StringComparison.OrdinalIgnoreCase)
+            || string.Equals(agentKind, compact, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static void StripHookFile(string path, string marker)
     {
@@ -1267,19 +1308,27 @@ public sealed class ClaudeCodeService : IDisposable
             foreach (var fi in files)
             {
                 var id = idPrefix + ":" + Path.GetFileNameWithoutExtension(fi.Name);
-                var project = fi.Directory?.Name ?? agentKind;
-                var fresh = (DateTime.UtcNow - fi.LastWriteTimeUtc).TotalSeconds < 45;
+                var rawDir = fi.Directory?.Name;
+                var project = string.IsNullOrWhiteSpace(rawDir) ||
+                              string.Equals(rawDir, "conversations", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(rawDir, "sessions", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(rawDir, "projects", StringComparison.OrdinalIgnoreCase)
+                    ? "Local session"
+                    : rawDir;
                 var session = _sessions.GetOrAdd(id, _ => new AgentSession
                 {
                     Id = id,
                     AgentKind = agentKind,
-                    ProjectName = project
+                    ProjectName = project,
+                    State = AgentSessionState.Finished,
+                    CurrentActivity = "Recent"
                 });
-                if (session.PendingPrompt is not null) continue;
-                var nextState = fresh ? AgentSessionState.Working : AgentSessionState.Finished;
-                var nextActivity = fresh ? "Active" : "Recent";
+                if (session.PendingPrompt is not null || session.State == AgentSessionState.Working) continue;
+                const AgentSessionState nextState = AgentSessionState.Finished;
+                const string nextActivity = "Recent";
                 if (session.AgentKind == agentKind && session.ProjectName == project &&
-                    session.State == nextState && session.CurrentActivity == nextActivity)
+                    session.State == nextState && session.CurrentActivity == nextActivity &&
+                    session.UpdatedAt == fi.LastWriteTime)
                     continue;
                 session.AgentKind = agentKind;
                 session.ProjectName = project;

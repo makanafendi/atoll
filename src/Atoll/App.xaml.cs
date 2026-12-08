@@ -123,13 +123,14 @@ public partial class App : Application
             _sounds);
 
         _islandWindow.SettingsRequested += (_, _) => OpenSettingsWindow();
+        _islandWindow.SettingsPageRequested += (_, page) => OpenSettingsWindow(page);
         _islandWindow.QuitRequested += (_, _) => QuitApp();
         _islandWindow.HiddenStateChanged += (_, hidden) => _tray.UpdateHiddenState(hidden);
 
         _tray.OpenIslandRequested += (_, _) => Dispatcher.Invoke(() => _islandWindow.OpenExpanded());
         _tray.ToggleHideRequested += (_, _) => Dispatcher.Invoke(() => _islandWindow.ToggleManualHide());
         _tray.ToggleShapeRequested += (_, _) => Dispatcher.Invoke(() => _islandWindow.ToggleShape());
-        _tray.OpenSettingsRequested += (_, _) => Dispatcher.Invoke(OpenSettingsWindow);
+        _tray.OpenSettingsRequested += (_, _) => Dispatcher.Invoke(() => OpenSettingsWindow());
         _tray.SendTestNotificationRequested += (_, _) => Dispatcher.Invoke(() =>
             _notifications.PushLocalNotification("Atoll", "Hello from Atoll", "Atoll is live."));
         _tray.QuitRequested += (_, _) => Dispatcher.Invoke(QuitApp);
@@ -241,18 +242,22 @@ public partial class App : Application
         if (openSettings) OpenSettingsWindow();
     }
 
-    private void OpenSettingsWindow()
+    private void OpenSettingsWindow(string? initialPage = null)
     {
         if (_settings is null || _fullscreen is null || _notifications is null || _claude is null || _hookServer is null || _calendar is null || _sounds is null)
             return;
 
         if (_settingsWindow is not null && _settingsWindow.IsLoaded)
         {
+            if (!string.IsNullOrWhiteSpace(initialPage))
+                _settingsWindow.NavigateTo(initialPage);
             _settingsWindow.Activate();
             return;
         }
 
         _settingsWindow = new SettingsWindow(_settings, _fullscreen, _notifications, _claude, _hookServer, _calendar, _sounds);
+        if (!string.IsNullOrWhiteSpace(initialPage))
+            _settingsWindow.NavigateTo(initialPage);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
         _settingsWindow.Activate();

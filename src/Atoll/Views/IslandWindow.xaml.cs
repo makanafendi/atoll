@@ -53,6 +53,14 @@ public partial class IslandWindow : Window
     private const double FloatingTopGap = 10;
     private static readonly SolidColorBrush AgentWaitingBrush = CreateFrozenBrush(Color.FromRgb(255, 159, 10));
     private static readonly SolidColorBrush AgentLiveBrush = CreateFrozenBrush(Color.FromRgb(48, 209, 88));
+    private static readonly SolidColorBrush SplitFocusBorderBrush = CreateFrozenBrush(Color.FromArgb(100, 48, 209, 88));
+    private static readonly SolidColorBrush SplitAgentBorderBrush = CreateFrozenBrush(Color.FromArgb(95, 48, 209, 88));
+    private static readonly SolidColorBrush SplitCaffeineBrush = CreateFrozenBrush(Color.FromRgb(255, 179, 64));
+    private static readonly SolidColorBrush SplitCaffeineBorderBrush = CreateFrozenBrush(Color.FromArgb(95, 255, 179, 64));
+    private static readonly SolidColorBrush CalendarBlueBrush = CreateFrozenBrush(Color.FromRgb(90, 200, 250));
+    private static readonly SolidColorBrush MenuIconBrush = CreateFrozenBrush(Color.FromRgb(210, 210, 218));
+    private static readonly SolidColorBrush MenuSepBrush = CreateFrozenBrush(Color.FromArgb(26, 255, 255, 255));
+    private static readonly SolidColorBrush FallbackRimBrush = CreateFrozenBrush(Color.FromArgb(28, 255, 255, 255));
 
     private static SolidColorBrush CreateFrozenBrush(Color color)
     {
@@ -125,7 +133,6 @@ public partial class IslandWindow : Window
     private TransientBannerKind _transientKind = TransientBannerKind.None;
     private WidgetType? _transientClickTarget;
     private Color? _transientAccentColor;
-    private bool _agentGlowBreathing;
 
     private LiveActivityKind _primaryActivity = LiveActivityKind.None;
     private LiveActivityKind _secondaryActivity = LiveActivityKind.None;
@@ -142,6 +149,7 @@ public partial class IslandWindow : Window
     private DateTimeOffset _dragStartTime;
 
     public event EventHandler? SettingsRequested;
+    public event EventHandler<string>? SettingsPageRequested;
     public event EventHandler? QuitRequested;
     public event EventHandler<bool>? HiddenStateChanged;
 
@@ -311,8 +319,9 @@ public partial class IslandWindow : Window
             if (_mode == IslandDisplayMode.Closed && _focus.IsRunning)
             {
                 var txt = _focus.FormatClosedPillText();
-                ClosedFocusTimeText.Text = txt;
-                if (_secondaryActivity == LiveActivityKind.FocusTimer)
+                if (ClosedFocusTimeText.Text != txt)
+                    ClosedFocusTimeText.Text = txt;
+                if (_secondaryActivity == LiveActivityKind.FocusTimer && SplitBubbleText.Text != txt)
                     SplitBubbleText.Text = txt;
             }
         });
@@ -572,6 +581,7 @@ public partial class IslandWindow : Window
 
         UpdateContextualRimGlow();
         UpdateSpringTargets();
+        IslandShadow.ShadowDepth = expanded ? 10.0 : 5.0;
         NativeMethods.EnsureTopmost(this);
     }
 
@@ -589,15 +599,13 @@ public partial class IslandWindow : Window
     {
         if (NativeMethods.IsBatterySaverOn())
         {
-            _agentGlowBreathing = false;
-            IslandShadow.BeginAnimation(DropShadowEffect.OpacityProperty, null);
             IslandShadow.Opacity = 0.0;
-            Chrome.Stroke = TryFindResource("IslandRimBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(28, 255, 255, 255));
+            Chrome.Stroke = TryFindResource("IslandRimBrush") as Brush ?? FallbackRimBrush;
             return;
         }
 
         Color? accent = null;
-        var waitingOnAgent = _claude.PrimaryAttentionSession?.PendingPrompt is not null;
+        var waitingOnAgent = IsWidgetEnabled(WidgetType.ClaudeCode) && _claude.PrimaryAttentionSession?.PendingPrompt is not null;
 
         if (_settings.Current.EnableContextualRimGlow && _mode != IslandDisplayMode.Hidden)
         {
@@ -605,49 +613,25 @@ public partial class IslandWindow : Window
                 accent = _transientAccentColor.Value;
             else if (waitingOnAgent)
                 accent = Color.FromRgb(255, 159, 10);
-            else if (_focus.IsRunning)
+            else if (_focus.IsRunning && IsWidgetEnabled(WidgetType.FocusTimer))
                 accent = Color.FromRgb(48, 209, 88);
-            else if (_media.Current.HasSession && _media.Current.IsPlaying)
+            else if (_media.Current.HasSession && _media.Current.IsPlaying && IsWidgetEnabled(WidgetType.NowPlaying))
                 accent = _media.Current.AccentColor ?? Color.FromRgb(124, 109, 248);
-            else if (_systemStats.IsCaffeineActive)
+            else if (_systemStats.IsCaffeineActive && IsWidgetEnabled(WidgetType.SystemStats))
                 accent = Color.FromRgb(255, 179, 64);
         }
 
-        var breathe = waitingOnAgent
-            && _settings.Current.RespectWindowsAnimations
-            && NativeMethods.AreWindowsAnimationsEnabled();
         if (accent is Color c)
         {
-            var edge = new SolidColorBrush(Color.FromArgb(waitingOnAgent ? (byte)170 : (byte)110, c.R, c.G, c.B));
-            edge.Freeze();
+            var edge = CreateFrozenBrush(Color.FromArgb(waitingOnAgent ? (byte)170 : (byte)110, c.R, c.G, c.B));
             Chrome.Stroke = edge;
             IslandShadow.Color = c;
-            IslandShadow.BlurRadius = waitingOnAgent ? 36 : 30;
-            if (breathe)
-            {
-                if (!_agentGlowBreathing)
-                {
-                    _agentGlowBreathing = true;
-                    IslandShadow.BeginAnimation(DropShadowEffect.OpacityProperty, new DoubleAnimation(0.42, 0.62, TimeSpan.FromSeconds(4.6))
-                    {
-                        AutoReverse = true,
-                        RepeatBehavior = RepeatBehavior.Forever,
-                        EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
-                    });
-                }
-            }
-            else
-            {
-                _agentGlowBreathing = false;
-                IslandShadow.BeginAnimation(DropShadowEffect.OpacityProperty, null);
-                IslandShadow.Opacity = 0.52;
-            }
+            IslandShadow.BlurRadius = waitingOnAgent ? 32 : 28;
+            IslandShadow.Opacity = waitingOnAgent ? 0.56 : 0.50;
         }
         else
         {
-            _agentGlowBreathing = false;
-            Chrome.Stroke = TryFindResource("IslandRimBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(28, 255, 255, 255));
-            IslandShadow.BeginAnimation(DropShadowEffect.OpacityProperty, null);
+            Chrome.Stroke = TryFindResource("IslandRimBrush") as Brush ?? FallbackRimBrush;
             IslandShadow.Color = Colors.Black;
             IslandShadow.BlurRadius = 26;
             IslandShadow.Opacity = 0.48;
@@ -870,7 +854,6 @@ public partial class IslandWindow : Window
         }
 
         PositionNavigationIndicator();
-        IslandShadow.ShadowDepth = 4.0 + 6.0 * Math.Clamp((h - 34.0) / 190.0, 0.0, 1.0);
     }
 
     private void PlayWidgetEntrance()
@@ -928,16 +911,17 @@ public partial class IslandWindow : Window
     private List<LiveActivityKind> GetOrderedLiveActivities()
     {
         var list = new List<LiveActivityKind>();
-        var cs = _claude.PrimaryAttentionSession;
+        var agentsEnabled = IsWidgetEnabled(WidgetType.ClaudeCode);
+        var cs = agentsEnabled ? _claude.PrimaryAttentionSession : null;
         if (cs is not null && cs.PendingPrompt is not null)
             list.Add(LiveActivityKind.ClaudeNeedsInput);
-        if (_media.Current.HasSession && _media.Current.IsPlaying && !_settings.Current.SongsPopOutOnlyOnChange)
+        if (IsWidgetEnabled(WidgetType.NowPlaying) && _media.Current.HasSession && _media.Current.IsPlaying && !_settings.Current.SongsPopOutOnlyOnChange)
             list.Add(LiveActivityKind.NowPlaying);
-        if (_focus.IsRunning)
+        if (IsWidgetEnabled(WidgetType.FocusTimer) && _focus.IsRunning)
             list.Add(LiveActivityKind.FocusTimer);
         if (cs is not null && cs.PendingPrompt is null && cs.State == AgentSessionState.Working && DateTimeOffset.Now - cs.UpdatedAt < TimeSpan.FromSeconds(30))
             list.Add(LiveActivityKind.ClaudeWorking);
-        if (_systemStats.IsCaffeineActive)
+        if (IsWidgetEnabled(WidgetType.SystemStats) && _systemStats.IsCaffeineActive)
             list.Add(LiveActivityKind.Caffeine);
         return list;
     }
@@ -1098,9 +1082,9 @@ public partial class IslandWindow : Window
             case LiveActivityKind.FocusTimer:
                 SplitBubbleGlyph.Visibility = Visibility.Visible;
                 SplitBubbleGlyph.Glyph = "\uE916";
-                SplitBubbleGlyph.Foreground = new SolidColorBrush(Color.FromRgb(48, 209, 88));
+                SplitBubbleGlyph.Foreground = AgentLiveBrush;
                 SplitBubbleText.Text = _focus.FormatClosedPillText();
-                SplitBubbleBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(100, 48, 209, 88));
+                SplitBubbleBorder.BorderBrush = SplitFocusBorderBrush;
                 SplitBubbleShadow.Color = Color.FromRgb(48, 209, 88);
                 SplitBubbleBorder.ToolTip = $"{_focus.Mode} timer. Click to open Focus Timer";
                 break;
@@ -1110,16 +1094,16 @@ public partial class IslandWindow : Window
                 SplitBubbleArt.Source = _media.Current.Thumbnail;
                 SplitBubbleText.Text = "Playing";
                 var mc = _media.Current.AccentColor ?? Color.FromRgb(124, 109, 248);
-                SplitBubbleBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(105, mc.R, mc.G, mc.B));
+                SplitBubbleBorder.BorderBrush = CreateFrozenBrush(Color.FromArgb(105, mc.R, mc.G, mc.B));
                 SplitBubbleShadow.Color = mc;
                 SplitBubbleBorder.ToolTip = $"{_media.Current.Title}. Click to open Now Playing";
                 break;
 
             case LiveActivityKind.ClaudeWorking:
                 SplitBubbleDot.Visibility = Visibility.Visible;
-                SplitBubbleDot.Fill = new SolidColorBrush(Color.FromRgb(48, 209, 88));
+                SplitBubbleDot.Fill = AgentLiveBrush;
                 SplitBubbleText.Text = CodingAgents.Short(_claude.PrimaryAttentionSession?.AgentKind);
-                SplitBubbleBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(95, 48, 209, 88));
+                SplitBubbleBorder.BorderBrush = SplitAgentBorderBrush;
                 SplitBubbleShadow.Color = Color.FromRgb(48, 209, 88);
                 SplitBubbleBorder.ToolTip = $"{CodingAgents.Short(_claude.PrimaryAttentionSession?.AgentKind)} working. Click to inspect";
                 break;
@@ -1127,9 +1111,9 @@ public partial class IslandWindow : Window
             case LiveActivityKind.Caffeine:
                 SplitBubbleGlyph.Visibility = Visibility.Visible;
                 SplitBubbleGlyph.Glyph = "\uE706";
-                SplitBubbleGlyph.Foreground = new SolidColorBrush(Color.FromRgb(255, 179, 64));
+                SplitBubbleGlyph.Foreground = SplitCaffeineBrush;
                 SplitBubbleText.Text = "Awake";
-                SplitBubbleBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(95, 255, 179, 64));
+                SplitBubbleBorder.BorderBrush = SplitCaffeineBorderBrush;
                 SplitBubbleShadow.Color = Color.FromRgb(255, 179, 64);
                 SplitBubbleBorder.ToolTip = "Caffeine is on. Click to open System";
                 break;
@@ -1229,9 +1213,12 @@ public partial class IslandWindow : Window
         _eqSmooth2 = _eqSmooth2 * 0.62 + t2 * 0.38;
         _eqSmooth3 = _eqSmooth3 * 0.62 + t3 * 0.38;
 
-        EqBar1.Height = Math.Clamp(_eqSmooth1, 2.5, 13.0);
-        EqBar2.Height = Math.Clamp(_eqSmooth2, 2.5, 13.0);
-        EqBar3.Height = Math.Clamp(_eqSmooth3, 2.5, 13.0);
+        var s1 = Math.Clamp(_eqSmooth1, 2.5, 13.0) / 13.0;
+        var s2 = Math.Clamp(_eqSmooth2, 2.5, 13.0) / 13.0;
+        var s3 = Math.Clamp(_eqSmooth3, 2.5, 13.0) / 13.0;
+        if (Math.Abs(EqBar1Scale.ScaleY - s1) > 0.015) EqBar1Scale.ScaleY = s1;
+        if (Math.Abs(EqBar2Scale.ScaleY - s2) > 0.015) EqBar2Scale.ScaleY = s2;
+        if (Math.Abs(EqBar3Scale.ScaleY - s3) > 0.015) EqBar3Scale.ScaleY = s3;
     }
 
     private void ShowVolumeHud(float volume, bool muted)
@@ -1400,7 +1387,7 @@ public partial class IslandWindow : Window
         PeekBodyText.Text = $"{ev.CountdownLabel} · {ev.TimeRangeText}";
         PeekImage.Source = null;
         PeekGlyph.Glyph = "\uE787";
-        PeekGlyph.Foreground = new SolidColorBrush(Color.FromRgb(90, 200, 250));
+        PeekGlyph.Foreground = CalendarBlueBrush;
         PeekGlyph.Visibility = Visibility.Visible;
 
         RefreshClosedPillContent();
@@ -1599,7 +1586,7 @@ public partial class IslandWindow : Window
     private ClaudeCodeWidget CreateClaudeWidget()
     {
         var w = new ClaudeCodeWidget(_claude, _settings);
-        w.SettingsRequested += (_, _) => OpenSettings();
+        w.SettingsRequested += (_, _) => OpenSettings("Integrations");
         return w;
     }
 
@@ -2092,9 +2079,9 @@ public partial class IslandWindow : Window
 
         menu.Items.Add(MakeMenuItem(
             "Settings",
-            "\uE713", itemStyle, OpenSettings));
+            "\uE713", itemStyle, () => OpenSettings()));
 
-        menu.Items.Add(new Separator { Background = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)), Margin = new Thickness(6, 3, 6, 3) });
+        menu.Items.Add(new Separator { Background = MenuSepBrush, Margin = new Thickness(6, 3, 6, 3) });
 
         menu.Items.Add(MakeMenuItem(
             "Quit Atoll",
@@ -2112,7 +2099,7 @@ public partial class IslandWindow : Window
         {
             Header = header,
             Style = style,
-            Icon = SymbolIcon.Create(glyph, 16, new SolidColorBrush(Color.FromRgb(210, 210, 218)))
+            Icon = SymbolIcon.Create(glyph, 16, MenuIconBrush)
         };
         mi.Click += (_, _) => onClick();
         return mi;
@@ -2128,10 +2115,13 @@ public partial class IslandWindow : Window
         }
     }
 
-    private void OpenSettings()
+    private void OpenSettings(string? page = null)
     {
         CollapseToClosed();
-        SettingsRequested?.Invoke(this, EventArgs.Empty);
+        if (string.IsNullOrWhiteSpace(page))
+            SettingsRequested?.Invoke(this, EventArgs.Empty);
+        else
+            SettingsPageRequested?.Invoke(this, page);
     }
 
     private static SolidColorBrush ParseBrush(string hex)

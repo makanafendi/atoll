@@ -287,7 +287,7 @@ public sealed class AudioService : IMMNotificationClient, IDisposable
                     IsMicMuted = _captureDevice.AudioEndpointVolume.Mute;
                 }
 
-                _sessionControls.Clear();
+                DisposeSessionControlsLocked();
                 var mgr = _renderDevice.AudioSessionManager;
                 mgr.RefreshSessions();
                 var sessions = mgr.Sessions;
@@ -297,7 +297,10 @@ public sealed class AudioService : IMMNotificationClient, IDisposable
                 {
                     var ctrl = sessions[i];
                     if (ctrl.State == NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateExpired)
+                    {
+                        try { ctrl.Dispose(); } catch { }
                         continue;
+                    }
 
                     var isSys = ctrl.IsSystemSoundsSession;
                     var pid = (int)ctrl.GetProcessID;
@@ -317,11 +320,13 @@ public sealed class AudioService : IMMNotificationClient, IDisposable
                         }
                         catch
                         {
+                            try { ctrl.Dispose(); } catch { }
                             continue;
                         }
 
                         if (!_iconCache.TryGetValue(pid, out icon))
                         {
+                            if (_iconCache.Count > 64) _iconCache.Clear();
                             icon = NativeMethods.ExtractAppIconForProcess(pid);
                             _iconCache[pid] = icon;
                         }
@@ -440,6 +445,15 @@ public sealed class AudioService : IMMNotificationClient, IDisposable
         return proc.Length > 1 ? char.ToUpperInvariant(proc[0]) + proc[1..] : proc;
     }
 
+    private void DisposeSessionControlsLocked()
+    {
+        foreach (var ctrl in _sessionControls.Values)
+        {
+            try { ctrl.Dispose(); } catch { }
+        }
+        _sessionControls.Clear();
+    }
+
     public void Dispose()
     {
         lock (_lock)
@@ -450,7 +464,7 @@ public sealed class AudioService : IMMNotificationClient, IDisposable
                 _callbackRegistered = false;
             }
             DetachDevicesLocked();
-            _sessionControls.Clear();
+            DisposeSessionControlsLocked();
             _enumerator.Dispose();
         }
     }

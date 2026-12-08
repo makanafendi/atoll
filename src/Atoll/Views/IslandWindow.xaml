@@ -36,9 +36,10 @@
             <controls:IslandChrome.Effect>
                 <DropShadowEffect x:Name="IslandShadow"
                                   BlurRadius="26"
-                                  ShadowDepth="8"
+                                  ShadowDepth="6"
                                   Direction="270"
                                   Opacity="0.48"
+                                  RenderingBias="Performance"
                                   Color="#000000" />
             </controls:IslandChrome.Effect>
         </controls:IslandChrome>
@@ -69,6 +70,7 @@
                                       ShadowDepth="5"
                                       Direction="270"
                                       Opacity="0.44"
+                                      RenderingBias="Performance"
                                       Color="#000000" />
                 </Border.Effect>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
@@ -142,9 +144,21 @@
 
                     <Grid Grid.Column="2" VerticalAlignment="Center">
                         <StackPanel x:Name="EqBarsPanel" Orientation="Horizontal" VerticalAlignment="Center" Height="13">
-                            <Border x:Name="EqBar1" Width="2.5" Height="5" CornerRadius="1.2" Background="#F0F0F5" VerticalAlignment="Bottom" Margin="0,0,2,0" />
-                            <Border x:Name="EqBar2" Width="2.5" Height="10" CornerRadius="1.2" Background="#F0F0F5" VerticalAlignment="Bottom" Margin="0,0,2,0" />
-                            <Border x:Name="EqBar3" Width="2.5" Height="7" CornerRadius="1.2" Background="#F0F0F5" VerticalAlignment="Bottom" />
+                            <Border x:Name="EqBar1" Width="2.5" Height="13" CornerRadius="1.2" Background="#F0F0F5" VerticalAlignment="Bottom" Margin="0,0,2,0" RenderTransformOrigin="0.5,1">
+                                <Border.RenderTransform>
+                                    <ScaleTransform x:Name="EqBar1Scale" ScaleY="0.38" />
+                                </Border.RenderTransform>
+                            </Border>
+                            <Border x:Name="EqBar2" Width="2.5" Height="13" CornerRadius="1.2" Background="#F0F0F5" VerticalAlignment="Bottom" Margin="0,0,2,0" RenderTransformOrigin="0.5,1">
+                                <Border.RenderTransform>
+                                    <ScaleTransform x:Name="EqBar2Scale" ScaleY="0.77" />
+                                </Border.RenderTransform>
+                            </Border>
+                            <Border x:Name="EqBar3" Width="2.5" Height="13" CornerRadius="1.2" Background="#F0F0F5" VerticalAlignment="Bottom" RenderTransformOrigin="0.5,1">
+                                <Border.RenderTransform>
+                                    <ScaleTransform x:Name="EqBar3Scale" ScaleY="0.54" />
+                                </Border.RenderTransform>
+                            </Border>
                         </StackPanel>
 
                         <StackPanel x:Name="ClosedMediaHoverControls" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">

@@ -22,7 +22,19 @@ public partial class NowPlayingWidget : UserControl, IWidgetEscapeHandler
     private bool _isSeekHover;
     private bool _isDraggingAppVol;
     private AudioSessionItem? _matchedAppSession;
+    private string? _matchedSourceAppId;
     private Color? _lastGlowColor;
+
+    private static readonly SolidColorBrush SessionPlayingBrush = Freeze(Color.FromRgb(48, 209, 88));
+    private static readonly SolidColorBrush SessionPausedBrush = Freeze(Color.FromRgb(142, 142, 154));
+    private static readonly SolidColorBrush ControlDimBrush = Freeze(Color.FromRgb(138, 138, 152));
+
+    private static SolidColorBrush Freeze(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
 
     public NowPlayingWidget(MediaService media, AudioService audio, SettingsService settings)
     {
@@ -37,6 +49,7 @@ public partial class NowPlayingWidget : UserControl, IWidgetEscapeHandler
         _progressTimer.Tick += (_, _) => UpdateProgressBarOnly();
 
         _media.StateChanged += (_, info) => Dispatcher.BeginInvoke(() => { if (IsVisible) Render(info); });
+        _audio.SessionsRefreshed += (_, _) => _matchedSourceAppId = null;
         _settings.SettingsChanged += (_, _) => Dispatcher.BeginInvoke(() =>
         {
             if (!IsVisible) return;
@@ -113,7 +126,7 @@ public partial class NowPlayingWidget : UserControl, IWidgetEscapeHandler
         {
             SessionSwitcherBtn.Visibility = Visibility.Visible;
             SessionNameText.Text = string.IsNullOrWhiteSpace(info.SourceAppDisplayName) ? "Media" : info.SourceAppDisplayName;
-            SessionDot.Fill = new SolidColorBrush(info.IsPlaying ? Color.FromRgb(48, 209, 88) : Color.FromRgb(142, 142, 154));
+            SessionDot.Fill = info.IsPlaying ? SessionPlayingBrush : SessionPausedBrush;
             SessionChevron.Visibility = sessions.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             SessionSwitcherBtn.ToolTip = sessions.Count > 1
                 ? $"Switch player ({sessions.Count} active)"
@@ -126,14 +139,23 @@ public partial class NowPlayingWidget : UserControl, IWidgetEscapeHandler
 
         PlayIconPath.Visibility = info.IsPlaying ? Visibility.Collapsed : Visibility.Visible;
         PauseIconPath.Visibility = info.IsPlaying ? Visibility.Visible : Visibility.Collapsed;
-        ShuffleBtn.Foreground = new SolidColorBrush(info.IsShuffleEnabled ? Colors.White : Color.FromRgb(138, 138, 152));
+        ShuffleBtn.Foreground = info.IsShuffleEnabled ? Brushes.White : ControlDimBrush;
         RepeatBtn.Content = info.RepeatMode == "Track" ? "\uE8ED" : "\uE8EE";
-        RepeatBtn.Foreground = new SolidColorBrush(info.RepeatMode != "None" ? Colors.White : Color.FromRgb(138, 138, 152));
+        RepeatBtn.Foreground = info.RepeatMode != "None" ? Brushes.White : ControlDimBrush;
 
         GoToAppBtn.ToolTip = info.HasSession ? $"Open {info.SourceAppDisplayName}" : "Open media app";
         GoToAppBtn.IsEnabled = info.HasSession;
 
-        _matchedAppSession = info.HasSession ? _audio.FindSessionForMediaApp(info.SourceAppId) : null;
+        if (!info.HasSession)
+        {
+            _matchedAppSession = null;
+            _matchedSourceAppId = null;
+        }
+        else if (!string.Equals(_matchedSourceAppId, info.SourceAppId, StringComparison.OrdinalIgnoreCase))
+        {
+            _matchedSourceAppId = info.SourceAppId;
+            _matchedAppSession = _audio.FindSessionForMediaApp(info.SourceAppId);
+        }
         UpdateAppVolumeVisuals();
         UpdateProgressBarOnly();
     }

@@ -78,8 +78,8 @@ public partial class ClaudeCodeWidget : UserControl, IWidgetEscapeHandler
     private void RenderSessionsList(IReadOnlyList<AgentSession> sessions)
     {
         SessionsStack.Children.Clear();
-        var hooksMissing = CodingAgents.All.Any(agent => !_claude.AreHooksInstalled(agent));
-        QuickInstallHooksBtn.Visibility = hooksMissing ? Visibility.Visible : Visibility.Collapsed;
+        var anyInstalled = CodingAgents.All.Any(_claude.AreHooksInstalled);
+        QuickInstallHooksBtn.Visibility = anyInstalled ? Visibility.Collapsed : Visibility.Visible;
 
         if (sessions.Count == 0)
         {
@@ -391,14 +391,7 @@ public partial class ClaudeCodeWidget : UserControl, IWidgetEscapeHandler
         Render();
     }
 
-    private void OnInstallHooksClick(object sender, RoutedEventArgs e)
-    {
-        var (ok, msg) = _claude.InstallMissingHooks();
-        HookFeedbackText.Text = msg;
-        HookFeedbackText.Foreground = new SolidColorBrush(ok ? Color.FromRgb(48, 209, 88) : Color.FromRgb(255, 69, 58));
-        HookFeedbackText.Visibility = Visibility.Visible;
-        Render();
-    }
+    private void OnInstallHooksClick(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, EventArgs.Empty);
 
     private void OnSimulateClick(object sender, RoutedEventArgs e)
     {

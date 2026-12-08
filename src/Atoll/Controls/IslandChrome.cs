@@ -5,6 +5,16 @@ namespace Atoll.Controls;
 
 public sealed class IslandChrome : FrameworkElement
 {
+    private static readonly SolidColorBrush DefaultFill = CreateFrozenBrush(Color.FromRgb(8, 8, 9));
+    private static readonly SolidColorBrush DefaultStroke = CreateFrozenBrush(Color.FromArgb(26, 255, 255, 255));
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
     public static readonly DependencyProperty BodyWidthProperty =
         DependencyProperty.Register(nameof(BodyWidth), typeof(double), typeof(IslandChrome),
             new FrameworkPropertyMetadata(164.0, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -31,11 +41,18 @@ public sealed class IslandChrome : FrameworkElement
 
     public static readonly DependencyProperty FillProperty =
         DependencyProperty.Register(nameof(Fill), typeof(Brush), typeof(IslandChrome),
-            new FrameworkPropertyMetadata(new SolidColorBrush(Color.FromRgb(8, 8, 9)), FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(DefaultFill, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static readonly DependencyProperty StrokeProperty =
         DependencyProperty.Register(nameof(Stroke), typeof(Brush), typeof(IslandChrome),
-            new FrameworkPropertyMetadata(new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)), FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(DefaultStroke, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    private Brush? _cachedStroke;
+    private Pen? _cachedPen;
+    private StreamGeometry? _cachedBodyGeometry;
+    private double _bgX0, _bgW, _bgY0, _bgH, _bgFp, _bgBottom, _bgEar, _bgTop;
+    private StreamGeometry? _cachedClipGeometry;
+    private double _cgW, _cgH, _cgFp, _cgBottom, _cgEar;
 
     public double BodyWidth { get => (double)GetValue(BodyWidthProperty); set => SetValue(BodyWidthProperty, value); }
     public double BodyHeight { get => (double)GetValue(BodyHeightProperty); set => SetValue(BodyHeightProperty, value); }
@@ -62,7 +79,23 @@ public sealed class IslandChrome : FrameworkElement
         var w = Math.Max(36.0, BodyWidth);
         var h = Math.Max(4.0, BodyHeight);
         var fp = Math.Clamp(FloatProgress, 0.0, 1.0);
-        return BuildIslandGeometry(0.5, w - 0.5, 0.5, h - 0.5, fp, out _, clipToBody: true);
+        if (_cachedClipGeometry is not null &&
+            Math.Abs(_cgW - w) < 0.01 &&
+            Math.Abs(_cgH - h) < 0.01 &&
+            Math.Abs(_cgFp - fp) < 0.001 &&
+            Math.Abs(_cgBottom - BottomCornerRadius) < 0.01 &&
+            Math.Abs(_cgEar - EarRadius) < 0.01)
+        {
+            return _cachedClipGeometry;
+        }
+
+        _cgW = w;
+        _cgH = h;
+        _cgFp = fp;
+        _cgBottom = BottomCornerRadius;
+        _cgEar = EarRadius;
+        _cachedClipGeometry = BuildIslandGeometry(0.5, w - 0.5, 0.5, h - 0.5, fp, out _, clipToBody: true);
+        return _cachedClipGeometry;
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -75,14 +108,45 @@ public sealed class IslandChrome : FrameworkElement
         var fp = Math.Clamp(FloatProgress, 0.0, 1.0);
         var x0 = (ActualWidth - w) / 2;
         var y0 = Math.Max(0, TopOffset);
-        var geometry = BuildIslandGeometry(x0, x0 + w, y0, y0 + h, fp, out var top);
-        var pen = Stroke is not null && h >= 10 ? new Pen(Stroke, 1.0) : null;
-        dc.DrawGeometry(Fill, pen, geometry);
+
+        if (_cachedBodyGeometry is null ||
+            Math.Abs(_bgX0 - x0) > 0.01 ||
+            Math.Abs(_bgW - w) > 0.01 ||
+            Math.Abs(_bgY0 - y0) > 0.01 ||
+            Math.Abs(_bgH - h) > 0.01 ||
+            Math.Abs(_bgFp - fp) > 0.001 ||
+            Math.Abs(_bgBottom - BottomCornerRadius) > 0.01 ||
+            Math.Abs(_bgEar - EarRadius) > 0.01)
+        {
+            _bgX0 = x0;
+            _bgW = w;
+            _bgY0 = y0;
+            _bgH = h;
+            _bgFp = fp;
+            _bgBottom = BottomCornerRadius;
+            _bgEar = EarRadius;
+            _cachedBodyGeometry = BuildIslandGeometry(x0, x0 + w, y0, y0 + h, fp, out _bgTop);
+        }
+
+        Pen? pen = null;
+        if (Stroke is Brush stroke && h >= 10)
+        {
+            if (!ReferenceEquals(_cachedStroke, stroke) || _cachedPen is null)
+            {
+                _cachedStroke = stroke;
+                var nextPen = new Pen(stroke, 1.0);
+                if (nextPen.CanFreeze) nextPen.Freeze();
+                _cachedPen = nextPen;
+            }
+            pen = _cachedPen;
+        }
+
+        dc.DrawGeometry(Fill, pen, _cachedBodyGeometry);
 
         if (pen is not null && fp > 0)
         {
             dc.PushOpacity(fp);
-            dc.DrawLine(pen, new Point(x0 + top, y0), new Point(x0 + w - top, y0));
+            dc.DrawLine(pen, new Point(x0 + _bgTop, y0), new Point(x0 + w - _bgTop, y0));
             dc.Pop();
         }
     }

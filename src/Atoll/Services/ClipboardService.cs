@@ -23,6 +23,8 @@ public sealed class ClipboardService : IDisposable
     private readonly string _storePath;
     private readonly string _imagesDir;
     private readonly List<ClipboardEntry> _entries = [];
+    private readonly object _saveLock = new();
+    private Task _pendingSave = Task.CompletedTask;
     private HwndSource? _hwndSource;
     private IntPtr _hwnd;
     private uint? _lastCapturedSequence;
@@ -341,7 +343,18 @@ public sealed class ClipboardService : IDisposable
 
     private void Save()
     {
-        try { LocalStore.WriteText(_storePath, JsonSerializer.Serialize(_entries, JsonOptions)); }
+        try
+        {
+            var json = JsonSerializer.Serialize(_entries, JsonOptions);
+            lock (_saveLock)
+            {
+                _pendingSave = _pendingSave.ContinueWith(_ =>
+                {
+                    try { LocalStore.WriteText(_storePath, json); }
+                    catch { }
+                }, TaskScheduler.Default);
+            }
+        }
         catch { }
     }
 
@@ -369,5 +382,8 @@ public sealed class ClipboardService : IDisposable
             try { NativeMethods.RemoveClipboardFormatListener(_hwnd); } catch { }
         }
         _hwndSource?.RemoveHook(WndProc);
+        Task pending;
+        lock (_saveLock) pending = _pendingSave;
+        try { pending.Wait(TimeSpan.FromSeconds(2)); } catch { }
     }
 }
