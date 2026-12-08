@@ -70,7 +70,7 @@ dotnet run --project src/Atoll/Atoll.csproj
 dotnet run --project tests/Atoll.RegressionChecks -c Release
 ```
 
-To build the self-contained x64 app and installer, install Inno Setup 6 and run the packaging script. It writes the app to `dist/Atoll/` and the installer to `dist/Atoll-Setup.exe`.
+To build the self-contained x64 app, portable ZIP, and installer, install Inno Setup 6 and run the packaging script. It writes the app to `dist/Atoll/`, the portable archive to `dist/Atoll-win-x64.zip`, and the installer to `dist/Atoll-Setup.exe`.
 
 ```powershell
 .\scripts\Build-Release.ps1

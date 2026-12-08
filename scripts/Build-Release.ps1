@@ -2,6 +2,7 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $ProjPath = Join-Path $RepoRoot "src\Atoll\Atoll.csproj"
 $OutDir = Join-Path $RepoRoot "dist\Atoll"
+$ZipPath = Join-Path $RepoRoot "dist\Atoll-win-x64.zip"
 
 $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
 $dotnetExe = if ($dotnet) {
@@ -16,11 +17,27 @@ if (-not $dotnetExe -or -not (Test-Path $dotnetExe)) {
     throw "dotnet SDK not found. Install .NET 9 SDK first."
 }
 
+if (Test-Path $OutDir) {
+    Remove-Item $OutDir -Recurse -Force
+}
+
 Write-Host "Building Atoll (Release, self-contained win-x64)..." -ForegroundColor Cyan
 & $dotnetExe publish $ProjPath -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o $OutDir
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host ""
 Write-Host "Built Atoll at: $(Join-Path $OutDir 'Atoll.exe')" -ForegroundColor Green
+
+if (Test-Path $ZipPath) {
+    Remove-Item $ZipPath -Force
+}
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory(
+    $OutDir,
+    $ZipPath,
+    [System.IO.Compression.CompressionLevel]::Optimal,
+    $false
+)
+Write-Host "Built portable ZIP at: $ZipPath" -ForegroundColor Green
 
 $isccCandidates = @(
     (Join-Path $RepoRoot "tools\innosetup\ISCC.exe"),
