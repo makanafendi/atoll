@@ -12,6 +12,23 @@ namespace Atoll.Views.Widgets;
 
 public partial class FileShelfWidget : UserControl, IWidgetEntrance
 {
+    private static readonly SolidColorBrush FallbackCardBg = Freeze(Color.FromRgb(24, 24, 28));
+    private static readonly SolidColorBrush FallbackCardHover = Freeze(Color.FromRgb(35, 35, 41));
+    private static readonly SolidColorBrush FallbackCardBorder = Freeze(Color.FromArgb(26, 255, 255, 255));
+    private static readonly SolidColorBrush FallbackCardBorderHover = Freeze(Color.FromArgb(46, 255, 255, 255));
+    private static readonly SolidColorBrush FolderIconBrush = Freeze(Color.FromRgb(255, 200, 85));
+    private static readonly SolidColorBrush FileIconBrush = Freeze(Color.FromRgb(190, 206, 232));
+    private static readonly SolidColorBrush FileNameBrush = Freeze(Color.FromRgb(242, 242, 246));
+    private static readonly SolidColorBrush FileSizeBrush = Freeze(Color.FromRgb(148, 148, 160));
+    private static readonly SolidColorBrush CornerBtnBg = Freeze(Color.FromArgb(220, 12, 12, 15));
+    private static readonly SolidColorBrush CornerBtnBorder = Freeze(Color.FromArgb(36, 255, 255, 255));
+    private static readonly SolidColorBrush DropActiveBorder = Freeze(Color.FromRgb(90, 200, 250));
+    private static readonly SolidColorBrush DropActiveBg = Freeze(Color.FromArgb(34, 90, 200, 250));
+    private static readonly SolidColorBrush DropIdleBorder = Freeze(Color.FromArgb(44, 255, 255, 255));
+    private static readonly SolidColorBrush DropIdleBg = Freeze(Color.FromArgb(16, 255, 255, 255));
+
+    private static SolidColorBrush Freeze(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
     private readonly FileShelfService _shelf;
     private Point _dragStart;
     private ShelfFileItem? _dragCandidate;
@@ -49,10 +66,10 @@ public partial class FileShelfWidget : UserControl, IWidgetEntrance
         FilesScroll.Visibility = Visibility.Visible;
         FilesPanel.Children.Clear();
 
-        var cardBg = TryFindResource("CardSurfaceBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(24, 24, 28));
-        var cardHover = TryFindResource("CardHoverBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(35, 35, 41));
-        var cardBorder = TryFindResource("CardBorderBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(26, 255, 255, 255));
-        var cardBorderHover = TryFindResource("CardBorderHoverBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(46, 255, 255, 255));
+        var cardBg = TryFindResource("CardSurfaceBrush") as Brush ?? FallbackCardBg;
+        var cardHover = TryFindResource("CardHoverBrush") as Brush ?? FallbackCardHover;
+        var cardBorder = TryFindResource("CardBorderBrush") as Brush ?? FallbackCardBorder;
+        var cardBorderHover = TryFindResource("CardBorderHoverBrush") as Brush ?? FallbackCardBorderHover;
         foreach (var item in items)
         {
             var tile = new Border
@@ -92,14 +109,14 @@ public partial class FileShelfWidget : UserControl, IWidgetEntrance
                 iconEl = SymbolIcon.Create(
                     item.IsDirectory ? "\uE8B7" : "\uE8A5",
                     32,
-                    new SolidColorBrush(item.IsDirectory ? Color.FromRgb(255, 200, 85) : Color.FromRgb(190, 206, 232)));
+                    item.IsDirectory ? FolderIconBrush : FileIconBrush);
             }
             root.Children.Add(iconEl);
 
             var nameTb = new TextBlock
             {
                 Text = item.FileName,
-                Foreground = new SolidColorBrush(Color.FromRgb(242, 242, 246)),
+                Foreground = FileNameBrush,
                 FontSize = 11.5,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.WordEllipsis,
@@ -115,7 +132,7 @@ public partial class FileShelfWidget : UserControl, IWidgetEntrance
             var sizeTb = new TextBlock
             {
                 Text = item.FormattedSize,
-                Foreground = new SolidColorBrush(Color.FromRgb(148, 148, 160)),
+                Foreground = FileSizeBrush,
                 FontSize = 10,
                 HorizontalAlignment = HorizontalAlignment.Center
             };
@@ -187,8 +204,8 @@ public partial class FileShelfWidget : UserControl, IWidgetEntrance
             Width = 22,
             Height = 22,
             CornerRadius = new CornerRadius(10),
-            Background = new SolidColorBrush(Color.FromArgb(220, 12, 12, 15)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(36, 255, 255, 255)),
+            Background = CornerBtnBg,
+            BorderBrush = CornerBtnBorder,
             BorderThickness = new Thickness(1),
             Margin = new Thickness(3, 0, 0, 0),
             Cursor = Cursors.Hand,
@@ -209,8 +226,8 @@ public partial class FileShelfWidget : UserControl, IWidgetEntrance
         if (e.Data.GetDataPresent(DataFormats.FileDrop))
         {
             e.Effects = DragDropEffects.Copy;
-            EmptyDropZone.BorderBrush = new SolidColorBrush(Color.FromRgb(90, 200, 250));
-            EmptyDropZone.Background = new SolidColorBrush(Color.FromArgb(34, 90, 200, 250));
+            EmptyDropZone.BorderBrush = DropActiveBorder;
+            EmptyDropZone.Background = DropActiveBg;
         }
         else
         {
@@ -221,8 +238,8 @@ public partial class FileShelfWidget : UserControl, IWidgetEntrance
 
     private void OnZoneDragLeave(object sender, DragEventArgs e)
     {
-        EmptyDropZone.BorderBrush = new SolidColorBrush(Color.FromArgb(44, 255, 255, 255));
-        EmptyDropZone.Background = new SolidColorBrush(Color.FromArgb(16, 255, 255, 255));
+        EmptyDropZone.BorderBrush = DropIdleBorder;
+        EmptyDropZone.Background = DropIdleBg;
     }
 
     private void OnZoneDrop(object sender, DragEventArgs e)

@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using Atoll.Assets;
 using Atoll.Controls;
 using Atoll.Models;
@@ -30,6 +31,8 @@ public partial class SettingsWindow : Window
     private readonly LocalHookServer _hookServer;
     private readonly CalendarService _calendar;
     private readonly SoundEffectsService _sounds;
+    private readonly DispatcherTimer _sliderSaveTimer;
+    private bool _hasPendingSliderSave;
     private bool _loading = true;
     private Point _widgetDragStart;
     private int _draggedWidgetIdx = -1;
@@ -76,19 +79,26 @@ public partial class SettingsWindow : Window
         _sounds = sounds;
 
         Title = $"Atoll {UpdateService.CurrentVersion}";
+        var workArea = SystemParameters.WorkArea;
+        if (workArea.Height > 0)
+            Height = Math.Min(Height, Math.Max(MinHeight, workArea.Height - 48));
+        if (workArea.Width > 0)
+            Width = Math.Min(Width, Math.Max(MinWidth, workArea.Width - 48));
+
+        _sliderSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _sliderSaveTimer.Tick += (_, _) => FlushPendingSliderSave();
+
         UpdateService.AvailableChanged += OnUpdateAvailable;
-        Closed += (_, _) => UpdateService.AvailableChanged -= OnUpdateAvailable;
+        Closed += (_, _) =>
+        {
+            UpdateService.AvailableChanged -= OnUpdateAvailable;
+            FlushPendingSliderSave();
+        };
         RefreshUpdateButton();
         _claude.RepairAgentHooks();
         _ = UpdateService.CheckForUpdateAsync();
         PopulateFields();
         SwitchPage("Appearance");
-        if (UpdateService.SessionNotes.Count > 0)
-        {
-            UpdateNotesBar.Visibility = Visibility.Visible;
-            UpdateNotesTitle.Text = UpdateService.CurrentVersion;
-            UpdateNotesBody.Text = string.Join("  ·  ", UpdateService.SessionNotes);
-        }
         _loading = false;
     }
 
@@ -224,18 +234,38 @@ public partial class SettingsWindow : Window
         StyleSegmentedOption(NavStyleStripBtn, s.ShowBottomIconStrip);
     }
 
+    private static readonly SolidColorBrush PickerSelectedBg = Freeze(Color.FromRgb(30, 30, 38));
+    private static readonly SolidColorBrush PickerIdleBg = Freeze(Color.FromRgb(22, 22, 28));
+    private static readonly SolidColorBrush PickerSelectedBorder = Freeze(Color.FromRgb(235, 235, 244));
+    private static readonly SolidColorBrush PickerIdleBorder = Freeze(Color.FromArgb(30, 255, 255, 255));
+    private static readonly SolidColorBrush SegSelectedBg = Freeze(Color.FromArgb(42, 255, 255, 255));
+    private static readonly SolidColorBrush SegSelectedBorder = Freeze(Color.FromArgb(34, 255, 255, 255));
+    private static readonly SolidColorBrush SegIdleFg = Freeze(Color.FromRgb(154, 154, 168));
+    private static readonly SolidColorBrush DragGripBrush = Freeze(Color.FromRgb(128, 128, 140));
+    private static readonly SolidColorBrush RowSubBrush = Freeze(Color.FromRgb(158, 158, 170));
+    private static readonly SolidColorBrush RowHoverBrush = Freeze(Color.FromArgb(18, 255, 255, 255));
+    private static readonly SolidColorBrush DropHighlightBrush = Freeze(Color.FromRgb(90, 200, 250));
+    private static readonly SolidColorBrush FeedUrlBrush = Freeze(Color.FromRgb(185, 200, 224));
+    private static readonly SolidColorBrush StatusGreenBrush = Freeze(Color.FromRgb(48, 209, 88));
+    private static readonly SolidColorBrush StatusRedBrush = Freeze(Color.FromRgb(255, 69, 58));
+    private static readonly SolidColorBrush StatusMutedBrush = Freeze(Color.FromRgb(168, 168, 180));
+    private static readonly SolidColorBrush AgentIdleDotBrush = Freeze(Color.FromRgb(120, 120, 132));
+    private static readonly SolidColorBrush DangerBgBrush = Freeze(Color.FromArgb(0x26, 0xFF, 0x45, 0x3A));
+    private static readonly SolidColorBrush DangerBorderBrush = Freeze(Color.FromArgb(0x52, 0xFF, 0x45, 0x3A));
+    private static readonly SolidColorBrush DangerFgBrush = Freeze(Color.FromRgb(0xFF, 0x80, 0x78));
+
     private static void StylePickerCard(Button btn, bool selected)
     {
-        btn.Background = new SolidColorBrush(selected ? Color.FromRgb(30, 30, 38) : Color.FromRgb(22, 22, 28));
-        btn.BorderBrush = new SolidColorBrush(selected ? Color.FromRgb(235, 235, 244) : Color.FromArgb(30, 255, 255, 255));
+        btn.Background = selected ? PickerSelectedBg : PickerIdleBg;
+        btn.BorderBrush = selected ? PickerSelectedBorder : PickerIdleBorder;
         btn.BorderThickness = new Thickness(selected ? 1.5 : 1);
     }
 
     private static void StyleSegmentedOption(Button btn, bool selected)
     {
-        btn.Background = selected ? new SolidColorBrush(Color.FromArgb(42, 255, 255, 255)) : Brushes.Transparent;
-        btn.BorderBrush = selected ? new SolidColorBrush(Color.FromArgb(34, 255, 255, 255)) : Brushes.Transparent;
-        btn.Foreground = new SolidColorBrush(selected ? Colors.White : Color.FromRgb(154, 154, 168));
+        btn.Background = selected ? SegSelectedBg : Brushes.Transparent;
+        btn.BorderBrush = selected ? SegSelectedBorder : Brushes.Transparent;
+        btn.Foreground = selected ? Brushes.White : SegIdleFg;
         btn.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
     }
 
@@ -272,7 +302,7 @@ public partial class SettingsWindow : Window
                 Text = "⠿",
                 FontSize = 16,
                 Padding = new Thickness(0, 1, 2, 1),
-                Foreground = new SolidColorBrush(Color.FromRgb(128, 128, 140)),
+                Foreground = DragGripBrush,
                 VerticalAlignment = VerticalAlignment.Center
             });
 
@@ -285,7 +315,7 @@ public partial class SettingsWindow : Window
             info.Children.Add(new TextBlock
             {
                 Text = cfg.Subtitle,
-                Foreground = new SolidColorBrush(Color.FromRgb(158, 158, 170)),
+                Foreground = RowSubBrush,
                 FontSize = 11.5,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 1, 12, 0)
@@ -336,7 +366,7 @@ public partial class SettingsWindow : Window
             row.Children.Add(controls);
 
             rowBorder.Child = row;
-            rowBorder.MouseEnter += (_, _) => rowBorder.Background = new SolidColorBrush(Color.FromArgb(18, 255, 255, 255));
+            rowBorder.MouseEnter += (_, _) => rowBorder.Background = RowHoverBrush;
             rowBorder.MouseLeave += (_, _) => rowBorder.Background = Brushes.Transparent;
             rowBorder.PreviewMouseLeftButtonDown += (_, e) =>
             {
@@ -357,7 +387,7 @@ public partial class SettingsWindow : Window
             rowBorder.DragEnter += (_, e) =>
             {
                 if (e.Data.GetDataPresent("AtollWidgetIdx"))
-                    rowBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(90, 200, 250));
+                    rowBorder.BorderBrush = DropHighlightBrush;
             };
             rowBorder.DragLeave += (_, _) => rowBorder.BorderBrush = Brushes.Transparent;
             rowBorder.Drop += (_, e) =>
@@ -458,7 +488,7 @@ public partial class SettingsWindow : Window
             row.Children.Add(new TextBlock
             {
                 Text = url,
-                Foreground = new SolidColorBrush(Color.FromRgb(185, 200, 224)),
+                Foreground = FeedUrlBrush,
                 FontSize = 11.5,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
@@ -500,7 +530,7 @@ public partial class SettingsWindow : Window
             {
                 Width = 7,
                 Height = 7,
-                Fill = new SolidColorBrush(installed ? Color.FromRgb(48, 209, 88) : Color.FromRgb(120, 120, 132)),
+                Fill = installed ? StatusGreenBrush : AgentIdleDotBrush,
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Left
             });
@@ -526,10 +556,10 @@ public partial class SettingsWindow : Window
             };
             if (installed)
             {
-                btn.Background = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0x45, 0x3A));
-                btn.BorderBrush = new SolidColorBrush(Color.FromArgb(0x52, 0xFF, 0x45, 0x3A));
+                btn.Background = DangerBgBrush;
+                btn.BorderBrush = DangerBorderBrush;
                 btn.BorderThickness = new Thickness(1);
-                btn.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x80, 0x78));
+                btn.Foreground = DangerFgBrush;
             }
             var captured = agent;
             var wasInstalled = installed;
@@ -537,7 +567,7 @@ public partial class SettingsWindow : Window
             {
                 var (ok, msg) = wasInstalled ? _claude.UninstallHooks(captured) : _claude.InstallHooks(captured);
                 ClaudeActionResultText.Text = msg;
-                ClaudeActionResultText.Foreground = new SolidColorBrush(ok ? Color.FromRgb(48, 209, 88) : Color.FromRgb(255, 69, 58));
+                ClaudeActionResultText.Foreground = ok ? StatusGreenBrush : StatusRedBrush;
                 RebuildAgentRows();
             };
             Grid.SetColumn(btn, 2);
@@ -654,18 +684,38 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void ScheduleSliderSave(Action<AppSettings> mutator)
+    {
+        _settings.UpdateLive(mutator);
+        _hasPendingSliderSave = true;
+        _sliderSaveTimer.Stop();
+        _sliderSaveTimer.Start();
+    }
+
+    private void FlushPendingSliderSave()
+    {
+        _sliderSaveTimer.Stop();
+        if (!_hasPendingSliderSave) return;
+        _hasPendingSliderSave = false;
+        _settings.Save();
+    }
+
     private void OnHorizOffsetChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_loading || HorizOffsetText is null) return;
         var px = (int)Math.Round(e.NewValue);
         HorizOffsetText.Text = $"{px} px";
-        _settings.Update(s => s.HorizontalOffsetPx = px);
+        ScheduleSliderSave(s => s.HorizontalOffsetPx = px);
     }
 
     private void OnResetOffsetClick(object sender, RoutedEventArgs e)
     {
+        _loading = true;
         HorizOffsetSlider.Value = 0;
+        _loading = false;
         HorizOffsetText.Text = "0 px";
+        _hasPendingSliderSave = false;
+        _sliderSaveTimer.Stop();
         _settings.Update(s => s.HorizontalOffsetPx = 0);
     }
 
@@ -728,7 +778,7 @@ public partial class SettingsWindow : Window
         if (_loading || RehideDelayText is null) return;
         var sec = (int)Math.Round(e.NewValue);
         RehideDelayText.Text = $"{sec}s";
-        _settings.Update(s => s.AutoRehideDelaySeconds = sec);
+        ScheduleSliderSave(s => s.AutoRehideDelaySeconds = sec);
     }
 
     private void OnClockFocusChanged(object sender, RoutedEventArgs e)
@@ -746,14 +796,14 @@ public partial class SettingsWindow : Window
     {
         if (_loading || ZenOpacityText is null) return;
         ZenOpacityText.Text = $"{(int)Math.Round(e.NewValue * 100)}%";
-        _settings.Update(s => s.ZenDimOpacity = e.NewValue);
+        ScheduleSliderSave(s => s.ZenDimOpacity = e.NewValue);
     }
 
     private void OnNoiseVolChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_loading || NoiseVolText is null) return;
         NoiseVolText.Text = $"{(int)Math.Round(e.NewValue * 100)}%";
-        _settings.Update(s => s.AmbientNoiseVolume = e.NewValue);
+        ScheduleSliderSave(s => s.AmbientNoiseVolume = e.NewValue);
     }
 
     private void OnAddCityClick(object sender, RoutedEventArgs e)
@@ -827,13 +877,13 @@ public partial class SettingsWindow : Window
     {
         _notifications.PushLocalNotification("Outlook", "Meeting in 10 minutes", "Product sync with design team", peek: true);
         SparseActionStatus.Text = "Test notification sent.";
-        SparseActionStatus.Foreground = new SolidColorBrush(Color.FromRgb(48, 209, 88));
+        SparseActionStatus.Foreground = StatusGreenBrush;
     }
 
     private async void OnRegisterSparseClick(object sender, RoutedEventArgs e)
     {
         SparseActionStatus.Text = "Connecting Windows notifications.";
-        SparseActionStatus.Foreground = new SolidColorBrush(Color.FromRgb(168, 168, 180));
+        SparseActionStatus.Foreground = StatusMutedBrush;
         try
         {
             var script = Path.Combine(AppContext.BaseDirectory, "sparse", "Register-SparsePackage.ps1");
@@ -885,9 +935,7 @@ public partial class SettingsWindow : Window
     private void ShowSparseResult(bool ok, string message)
     {
         SparseActionStatus.Text = message;
-        SparseActionStatus.Foreground = new SolidColorBrush(ok
-            ? Color.FromRgb(48, 209, 88)
-            : Color.FromRgb(255, 69, 58));
+        SparseActionStatus.Foreground = ok ? StatusGreenBrush : StatusRedBrush;
     }
 
     private static string ShortPackageError(string detail)
@@ -904,13 +952,6 @@ public partial class SettingsWindow : Window
         if (string.IsNullOrWhiteSpace(line))
             return "Registration failed. Turn on Developer Mode, then try again.";
         return line.Length > 180 ? line[..180] : line;
-    }
-
-    private void OnInstallClaudeHooksClick(object sender, RoutedEventArgs e)
-    {
-        var (_, msg) = _claude.InstallMissingHooks();
-        ClaudeActionResultText.Text = msg;
-        RebuildAgentRows();
     }
 
     private void OnResetDefaultsClick(object sender, RoutedEventArgs e)

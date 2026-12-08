@@ -12,6 +12,17 @@ namespace Atoll.Views.Widgets;
 
 public partial class ClockWidget : UserControl
 {
+    private static readonly SolidColorBrush SelectedRowBg = Freeze(Color.FromArgb(24, 255, 255, 255));
+    private static readonly SolidColorBrush HoverRowBg = Freeze(Color.FromArgb(14, 255, 255, 255));
+    private static readonly SolidColorBrush SelectedDotBrush = Freeze(Color.FromRgb(235, 235, 242));
+    private static readonly SolidColorBrush SelectedLabelBrush = Freeze(Color.FromRgb(245, 245, 247));
+    private static readonly SolidColorBrush IdleLabelBrush = Freeze(Color.FromRgb(152, 152, 166));
+    private static readonly SolidColorBrush HoverLabelBrush = Freeze(Color.FromRgb(225, 225, 234));
+    private static readonly SolidColorBrush SelectedTimeBrush = Freeze(Color.FromRgb(186, 186, 198));
+    private static readonly SolidColorBrush IdleTimeBrush = Freeze(Color.FromRgb(126, 126, 140));
+
+    private static SolidColorBrush Freeze(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
     private readonly SettingsService _settings;
     private readonly DispatcherTimer _timer;
     private readonly List<(WorldCityConfig City, TextBlock TimeLabel)> _miniCityTimes = [];
@@ -43,6 +54,7 @@ public partial class ClockWidget : UserControl
 
         _settings.SettingsChanged += (_, _) => Dispatcher.BeginInvoke(() =>
         {
+            if (!IsVisible) return;
             RebuildCities();
             UpdateClockDisplay();
         });
@@ -89,7 +101,7 @@ public partial class ClockWidget : UserControl
             var rowBorder = new Border
             {
                 CornerRadius = new CornerRadius(7),
-                Background = isSelected ? new SolidColorBrush(Color.FromArgb(24, 255, 255, 255)) : Brushes.Transparent,
+                Background = isSelected ? SelectedRowBg : Brushes.Transparent,
                 Padding = new Thickness(6, 4, 6, 4),
                 Margin = new Thickness(0, 1.5, 0, 1.5),
                 Cursor = Cursors.Hand
@@ -106,7 +118,7 @@ public partial class ClockWidget : UserControl
                 {
                     Width = 4.5,
                     Height = 4.5,
-                    Fill = new SolidColorBrush(Color.FromRgb(235, 235, 242)),
+                    Fill = SelectedDotBrush,
                     VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Left
                 };
@@ -116,7 +128,7 @@ public partial class ClockWidget : UserControl
             var label = new TextBlock
             {
                 Text = city.DisplayName,
-                Foreground = new SolidColorBrush(isSelected ? Color.FromRgb(245, 245, 247) : Color.FromRgb(152, 152, 166)),
+                Foreground = isSelected ? SelectedLabelBrush : IdleLabelBrush,
                 FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal,
                 FontSize = 12,
                 TextTrimming = TextTrimming.WordEllipsis,
@@ -130,7 +142,7 @@ public partial class ClockWidget : UserControl
             var miniTime = new TextBlock
             {
                 Text = "",
-                Foreground = new SolidColorBrush(isSelected ? Color.FromRgb(186, 186, 198) : Color.FromRgb(126, 126, 140)),
+                Foreground = isSelected ? SelectedTimeBrush : IdleTimeBrush,
                 FontSize = 10.5,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(6, 0, 0, 0)
@@ -145,8 +157,8 @@ public partial class ClockWidget : UserControl
             {
                 if (!isSelected)
                 {
-                    rowBorder.Background = new SolidColorBrush(Color.FromArgb(14, 255, 255, 255));
-                    label.Foreground = new SolidColorBrush(Color.FromRgb(225, 225, 234));
+                    rowBorder.Background = HoverRowBg;
+                    label.Foreground = HoverLabelBrush;
                 }
             };
             rowBorder.MouseLeave += (_, _) =>
@@ -154,7 +166,7 @@ public partial class ClockWidget : UserControl
                 if (!isSelected)
                 {
                     rowBorder.Background = Brushes.Transparent;
-                    label.Foreground = new SolidColorBrush(Color.FromRgb(152, 152, 166));
+                    label.Foreground = IdleLabelBrush;
                 }
             };
             rowBorder.MouseLeftButtonUp += (_, e) =>

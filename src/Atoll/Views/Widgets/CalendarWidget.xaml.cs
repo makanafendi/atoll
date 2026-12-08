@@ -10,6 +10,20 @@ namespace Atoll.Views.Widgets;
 
 public partial class CalendarWidget : UserControl, IWidgetEscapeHandler, IWidgetEntrance
 {
+    private static readonly SolidColorBrush FallbackCardBg = Freeze(Color.FromRgb(24, 24, 28));
+    private static readonly SolidColorBrush FallbackCardBorder = Freeze(Color.FromArgb(26, 255, 255, 255));
+    private static readonly SolidColorBrush TitleSubtleBrush = Freeze(Color.FromRgb(228, 228, 236));
+    private static readonly SolidColorBrush SubtitleBrush = Freeze(Color.FromRgb(154, 154, 166));
+    private static readonly SolidColorBrush HappeningNowBrush = Freeze(Color.FromRgb(48, 209, 88));
+    private static readonly SolidColorBrush CountdownBrush = Freeze(Color.FromRgb(172, 172, 184));
+    private static readonly SolidColorBrush RowHoverBg = Freeze(Color.FromArgb(16, 255, 255, 255));
+    private static readonly SolidColorBrush OffsetSelBg = Freeze(Color.FromRgb(242, 242, 247));
+    private static readonly SolidColorBrush OffsetIdleBg = Freeze(Color.FromArgb(24, 255, 255, 255));
+    private static readonly SolidColorBrush OffsetSelFg = Freeze(Color.FromRgb(10, 10, 12));
+    private static readonly SolidColorBrush OffsetIdleFg = Freeze(Color.FromRgb(204, 204, 214));
+
+    private static SolidColorBrush Freeze(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
     private readonly CalendarService _calendar;
     private int _selectedOffsetMinutes = 30;
 
@@ -57,8 +71,8 @@ public partial class CalendarWidget : UserControl, IWidgetEscapeHandler, IWidget
         }
 
         EmptyCalendarPanel.Visibility = Visibility.Collapsed;
-        var cardBg = TryFindResource("CardSurfaceBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(24, 24, 28));
-        var cardBorder = TryFindResource("CardBorderBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(26, 255, 255, 255));
+        var cardBg = TryFindResource("CardSurfaceBrush") as Brush ?? FallbackCardBg;
+        var cardBorder = TryFindResource("CardBorderBrush") as Brush ?? FallbackCardBorder;
 
         for (int i = 0; i < Math.Min(events.Count, 6); i++)
         {
@@ -80,12 +94,12 @@ public partial class CalendarWidget : UserControl, IWidgetEscapeHandler, IWidget
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            var barColor = ev.IsHappeningNow ? Color.FromRgb(48, 209, 88) : ParseColor(ev.AccentHex);
+            var barBrush = ev.IsHappeningNow ? HappeningNowBrush : Freeze(ParseColor(ev.AccentHex));
             grid.Children.Add(new Border
             {
                 Width = 3,
                 CornerRadius = new CornerRadius(1.5),
-                Background = new SolidColorBrush(barColor),
+                Background = barBrush,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0, 2, 0, 2)
             });
@@ -94,7 +108,7 @@ public partial class CalendarWidget : UserControl, IWidgetEscapeHandler, IWidget
             info.Children.Add(new TextBlock
             {
                 Text = ev.Title,
-                Foreground = new SolidColorBrush(isHero ? Colors.White : Color.FromRgb(228, 228, 236)),
+                Foreground = isHero ? Brushes.White : TitleSubtleBrush,
                 FontSize = isHero ? 13 : 12,
                 FontWeight = isHero ? FontWeights.SemiBold : FontWeights.Normal,
                 TextTrimming = TextTrimming.WordEllipsis
@@ -102,7 +116,7 @@ public partial class CalendarWidget : UserControl, IWidgetEscapeHandler, IWidget
             info.Children.Add(new TextBlock
             {
                 Text = string.IsNullOrWhiteSpace(ev.Location) ? ev.TimeRangeText : $"{ev.TimeRangeText} · {ev.Location}",
-                Foreground = new SolidColorBrush(Color.FromRgb(154, 154, 166)),
+                Foreground = SubtitleBrush,
                 FontSize = 10.5,
                 TextTrimming = TextTrimming.WordEllipsis
             });
@@ -113,7 +127,7 @@ public partial class CalendarWidget : UserControl, IWidgetEscapeHandler, IWidget
             right.Children.Add(new TextBlock
             {
                 Text = ev.CountdownLabel,
-                Foreground = new SolidColorBrush(ev.IsHappeningNow ? Color.FromRgb(48, 209, 88) : Color.FromRgb(172, 172, 184)),
+                Foreground = ev.IsHappeningNow ? HappeningNowBrush : CountdownBrush,
                 FontSize = 11,
                 FontWeight = isHero ? FontWeights.SemiBold : FontWeights.Normal,
                 VerticalAlignment = VerticalAlignment.Center
@@ -154,7 +168,7 @@ public partial class CalendarWidget : UserControl, IWidgetEscapeHandler, IWidget
             card.Child = grid;
             if (!isHero)
             {
-                card.MouseEnter += (_, _) => card.Background = new SolidColorBrush(Color.FromArgb(16, 255, 255, 255));
+                card.MouseEnter += (_, _) => card.Background = RowHoverBg;
                 card.MouseLeave += (_, _) => card.Background = Brushes.Transparent;
             }
             EventsStack.Children.Add(card);
@@ -166,8 +180,8 @@ public partial class CalendarWidget : UserControl, IWidgetEscapeHandler, IWidget
         foreach (var btn in new[] { Offset15Btn, Offset30Btn, Offset60Btn, Offset120Btn })
         {
             bool sel = btn.Tag?.ToString() == _selectedOffsetMinutes.ToString();
-            btn.Background = sel ? new SolidColorBrush(Color.FromRgb(242, 242, 247)) : new SolidColorBrush(Color.FromArgb(24, 255, 255, 255));
-            btn.Foreground = sel ? new SolidColorBrush(Color.FromRgb(10, 10, 12)) : new SolidColorBrush(Color.FromRgb(204, 204, 214));
+            btn.Background = sel ? OffsetSelBg : OffsetIdleBg;
+            btn.Foreground = sel ? OffsetSelFg : OffsetIdleFg;
             btn.FontWeight = sel ? FontWeights.SemiBold : FontWeights.Normal;
         }
     }

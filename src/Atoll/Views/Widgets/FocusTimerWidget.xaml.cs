@@ -12,6 +12,14 @@ namespace Atoll.Views.Widgets;
 
 public partial class FocusTimerWidget : UserControl, IWidgetEscapeHandler
 {
+    private static readonly SolidColorBrush LapLabelBrush = Freeze(Color.FromRgb(158, 158, 170));
+    private static readonly SolidColorBrush LapSplitBrush = Freeze(Color.FromRgb(198, 198, 210));
+    private static readonly SolidColorBrush TabActiveBg = Freeze(Color.FromArgb(40, 255, 255, 255));
+    private static readonly SolidColorBrush TabActiveBorder = Freeze(Color.FromArgb(34, 255, 255, 255));
+    private static readonly SolidColorBrush TabIdleFg = Freeze(Color.FromRgb(154, 154, 168));
+
+    private static SolidColorBrush Freeze(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
     private readonly FocusTimerService _focus;
     private bool _showingLaps;
     private FocusMode? _displayedMode;
@@ -195,14 +203,14 @@ public partial class FocusTimerWidget : UserControl, IWidgetEscapeHandler
             row.Children.Add(new TextBlock
             {
                 Text = $"Lap {lap.Index}",
-                Foreground = new SolidColorBrush(Color.FromRgb(158, 158, 170)),
+                Foreground = LapLabelBrush,
                 FontSize = 12
             });
 
             var split = new TextBlock
             {
                 Text = "+" + lap.FormattedSplit,
-                Foreground = new SolidColorBrush(Color.FromRgb(198, 198, 210)),
+                Foreground = LapSplitBrush,
                 FontSize = 12,
                 HorizontalAlignment = HorizontalAlignment.Center
             };
@@ -228,9 +236,9 @@ public partial class FocusTimerWidget : UserControl, IWidgetEscapeHandler
     private static void StyleTab(Button btn, bool active)
     {
         AutomationProperties.SetItemStatus(btn, active ? "Selected" : "");
-        btn.Background = active ? new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)) : Brushes.Transparent;
-        btn.BorderBrush = active ? new SolidColorBrush(Color.FromArgb(34, 255, 255, 255)) : Brushes.Transparent;
-        btn.Foreground = new SolidColorBrush(active ? Colors.White : Color.FromRgb(154, 154, 168));
+        btn.Background = active ? TabActiveBg : Brushes.Transparent;
+        btn.BorderBrush = active ? TabActiveBorder : Brushes.Transparent;
+        btn.Foreground = active ? Brushes.White : TabIdleFg;
         btn.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
     }
 

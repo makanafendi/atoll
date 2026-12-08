@@ -84,7 +84,6 @@ public partial class App : Application
             Shutdown();
             return;
         }
-        UpdateService.RememberVersion(_settings);
         ThemeManager.Apply(_settings.Current.Theme);
 
         _fullscreen = new FullscreenMonitorService(_settings);

@@ -23,7 +23,8 @@ internal static class Program
             VolumeAutomation(new RotaryVolumeDial());
             VolumeAutomation(new StudioFaderSlider());
             AgentHookGatingAndScanning(directory.FullName, settings);
-            Console.WriteLine("Passed local storage, notes recovery, clipboard, volume accessibility, and agent hook checks.");
+            LiveSettingsUpdate(settings);
+            Console.WriteLine("Passed local storage, notes recovery, clipboard, volume accessibility, agent hook, and settings checks.");
         }
         finally
         {
@@ -143,6 +144,21 @@ internal static class Program
         service.ScanAllAgents(forceFileScan: true);
         Require(service.Sessions.Any(s => s.Id == demo.Id && s.State == AgentSessionState.NeedsInput),
             "Synthetic demo session was cleared by background scan.");
+    }
+
+    private static void LiveSettingsUpdate(SettingsService settings)
+    {
+        var initialJson = File.ReadAllText(settings.SettingsPath);
+        int notified = 0;
+        settings.SettingsChanged += (_, _) => notified++;
+        settings.UpdateLive(s => s.HorizontalOffsetPx = 42);
+        Require(notified == 1 && settings.Current.HorizontalOffsetPx == 42,
+            "UpdateLive did not notify listeners immediately.");
+        Require(File.ReadAllText(settings.SettingsPath) == initialJson,
+            "UpdateLive unexpectedly wrote settings.json to disk.");
+        settings.Save();
+        Require(new SettingsService(settings.DataDirectory, manageStartup: false).Current.HorizontalOffsetPx == 42,
+            "Save did not persist the live settings change.");
     }
 
     private static void Require(bool result, string message)

@@ -4,9 +4,9 @@
         xmlns:controls="clr-namespace:Atoll.Controls"
         Title="Atoll"
         Width="920"
-        Height="880"
+        Height="720"
         MinWidth="840"
-        MinHeight="600"
+        MinHeight="560"
         WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
@@ -343,12 +343,6 @@
 
         <ScrollViewer x:Name="ContentScroller" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="28,22,20,36">
             <StackPanel>
-                <Border x:Name="UpdateNotesBar" Visibility="Collapsed" Background="#16161C" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,0,14">
-                    <StackPanel>
-                        <TextBlock x:Name="UpdateNotesTitle" Text="Updated" Foreground="#F5F5F7" FontSize="13" FontWeight="SemiBold" />
-                        <TextBlock x:Name="UpdateNotesBody" Text="" Foreground="#C8C8D4" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
-                    </StackPanel>
-                </Border>
                 <Grid x:Name="SettingsPagesHost">
                     <Grid.RenderTransform>
                         <TranslateTransform x:Name="SettingsPageShift" X="0" Y="0" />

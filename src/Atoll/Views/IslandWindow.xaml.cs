@@ -1551,35 +1551,35 @@ public partial class IslandWindow : Window
     private ClockWidget CreateClockWidget()
     {
         var w = new ClockWidget(_settings);
-        w.SettingsRequested += (_, _) => OpenSettings();
+        w.SettingsRequested += (_, _) => OpenSettings("ClockFocus");
         return w;
     }
 
     private FocusTimerWidget CreateFocusWidget()
     {
         var w = new FocusTimerWidget(_focus, () => AreAnimationsActive);
-        w.SettingsRequested += (_, _) => OpenSettings();
+        w.SettingsRequested += (_, _) => OpenSettings("ClockFocus");
         return w;
     }
 
     private InboxWidget CreateInboxWidget()
     {
         var w = new InboxWidget(_notifications);
-        w.SettingsRequested += (_, _) => OpenSettings();
+        w.SettingsRequested += (_, _) => OpenSettings("Integrations");
         return w;
     }
 
     private ClipboardWidget CreateClipboardWidget()
     {
         var w = new ClipboardWidget(_clipboard, () => AreAnimationsActive);
-        w.SettingsRequested += (_, _) => OpenSettings();
+        w.SettingsRequested += (_, _) => OpenSettings("Interactions");
         return w;
     }
 
     private CalendarWidget CreateCalendarWidget()
     {
         var w = new CalendarWidget(_calendar);
-        w.SettingsRequested += (_, _) => OpenSettings();
+        w.SettingsRequested += (_, _) => OpenSettings("ClockFocus");
         return w;
     }
 

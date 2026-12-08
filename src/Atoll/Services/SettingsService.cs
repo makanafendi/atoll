@@ -23,6 +23,7 @@ public sealed class SettingsService
 
     public event EventHandler<AppSettings>? SettingsChanged;
     private readonly bool _manageStartup;
+    private bool? _lastAppliedStartup;
 
     public SettingsService() : this(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Atoll"), true)
@@ -35,7 +36,11 @@ public sealed class SettingsService
         Directory.CreateDirectory(DataDirectory);
         SettingsPath = Path.Combine(DataDirectory, "settings.json");
         Current = Load();
-        if (_manageStartup) ApplyStartupRegistry(Current.StartWithWindows);
+        if (_manageStartup)
+        {
+            ApplyStartupRegistry(Current.StartWithWindows);
+            _lastAppliedStartup = Current.StartWithWindows;
+        }
     }
 
     private AppSettings Load()
@@ -85,7 +90,11 @@ public sealed class SettingsService
     public void Save()
     {
         SaveInternal(Current);
-        if (_manageStartup) ApplyStartupRegistry(Current.StartWithWindows);
+        if (_manageStartup && _lastAppliedStartup != Current.StartWithWindows)
+        {
+            ApplyStartupRegistry(Current.StartWithWindows);
+            _lastAppliedStartup = Current.StartWithWindows;
+        }
         SettingsChanged?.Invoke(this, Current);
     }
 
@@ -93,6 +102,12 @@ public sealed class SettingsService
     {
         mutator(Current);
         Save();
+    }
+
+    public void UpdateLive(Action<AppSettings> mutator)
+    {
+        mutator(Current);
+        SettingsChanged?.Invoke(this, Current);
     }
 
     public void ResetToDefaults()

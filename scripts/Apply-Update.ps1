@@ -38,11 +38,6 @@ try {
         Save-PreviousFile $target
         [IO.File]::Copy($file.FullName, $target, $true)
     }
-    if ($env:ATOLL_UPDATE_NOTES) {
-        $notesPath = Join-Path $InstallDir 'pending-notes.txt'
-        Save-PreviousFile $notesPath
-        [IO.File]::WriteAllText($notesPath, $env:ATOLL_UPDATE_NOTES)
-    }
     $launch = [Diagnostics.ProcessStartInfo]::new($entryPoint)
     $launch.WorkingDirectory = $InstallDir
     $launch.UseShellExecute = $false

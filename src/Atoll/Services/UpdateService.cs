@@ -14,7 +14,6 @@ public static class UpdateService
 {
     private static readonly SemaphoreSlim CheckGate = new(1, 1);
 
-    public static IReadOnlyList<string> SessionNotes { get; private set; } = [];
     public static AppUpdate? Available { get; private set; }
     public static event EventHandler? AvailableChanged;
 
@@ -98,7 +97,7 @@ public static class UpdateService
             await using (var file = File.Create(zipPath))
                 await stream.CopyToAsync(file);
             ZipFile.ExtractToDirectory(zipPath, package);
-            return TryLaunchReplace(package, update.Notes);
+            return TryLaunchReplace(package);
         }
         catch
         {
@@ -125,35 +124,12 @@ public static class UpdateService
                 : Path.Combine(Path.GetDirectoryName(manifestPath)!, "package");
             if (!Directory.Exists(package)) return false;
 
-            var notes = root.TryGetProperty("notes", out var notesEl) && notesEl.ValueKind == JsonValueKind.Array
-                ? notesEl.EnumerateArray().Select(n => n.GetString() ?? "").Where(s => s.Length > 0).ToList()
-                : [];
-            return TryLaunchReplace(package, notes);
+            return TryLaunchReplace(package);
         }
         catch
         {
             return false;
         }
-    }
-
-    public static void RememberVersion(SettingsService settings)
-    {
-        var current = CurrentVersion;
-        var previous = settings.Current.LastSeenVersion;
-        var notes = new List<string>();
-        if (!string.IsNullOrWhiteSpace(previous) && !string.Equals(previous, current, StringComparison.OrdinalIgnoreCase))
-            notes.AddRange(ReadNotes(AppContext.BaseDirectory));
-
-        var pendingFile = Path.Combine(AppContext.BaseDirectory, "pending-notes.txt");
-        if (File.Exists(pendingFile))
-        {
-            notes.AddRange(File.ReadAllText(pendingFile).Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-            try { File.Delete(pendingFile); } catch { }
-        }
-
-        SessionNotes = notes.Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToList();
-        if (!string.Equals(previous, current, StringComparison.OrdinalIgnoreCase))
-            settings.Update(s => s.LastSeenVersion = current);
     }
 
     private static string? FindManifest(string installDir)
@@ -166,24 +142,7 @@ public static class UpdateService
         return File.Exists(local) ? local : null;
     }
 
-    public static IReadOnlyList<string> ReadNotes(string directory)
-    {
-        try
-        {
-            var path = Path.Combine(directory, "changes.json");
-            if (!File.Exists(path)) return [];
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            if (!doc.RootElement.TryGetProperty("notes", out var notes) || notes.ValueKind != JsonValueKind.Array)
-                return [];
-            return notes.EnumerateArray().Select(n => n.GetString() ?? "").Where(s => s.Length > 0).Take(4).ToList();
-        }
-        catch
-        {
-            return [];
-        }
-    }
-
-    private static bool TryLaunchReplace(string package, IReadOnlyList<string> notes)
+    private static bool TryLaunchReplace(string package)
     {
         var installDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         if (!File.Exists(Path.Combine(package, "Atoll.exe"))) return false;
@@ -195,7 +154,6 @@ public static class UpdateService
                      "-File", helperPath, "-Package", package, "-InstallDir", installDir,
                      "-ParentId", Environment.ProcessId.ToString() })
             start.ArgumentList.Add(argument);
-        start.Environment["ATOLL_UPDATE_NOTES"] = string.Join("|", notes);
         using var helper = Process.Start(start);
         return helper is not null;
     }

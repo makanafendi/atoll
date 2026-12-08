@@ -1,8 +1,8 @@
 {
-  "version": "1.1.1",
+  "version": "1.1.2",
   "notes": [
-    "Only track and scan coding agents whose hooks you actually installed in Settings.",
-    "Disabled widgets no longer surface live pills or split bubbles on the closed island.",
-    "Smoother island animations and lower CPU/GPU use with cached shadows, geometries, media thumbnails, and async clipboard saves."
+    "Removed the persistent post-update notes banner from Settings.",
+    "Smoother Settings sliders with debounced disk saves, live Ambient Volume adjustments, and scaled-screen window sizing.",
+    "Widget settings buttons now jump straight to their matching Settings tab."
   ]
 }

@@ -9,7 +9,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>Atoll</AssemblyName>
     <RootNamespace>Atoll</RootNamespace>
-    <Version>1.1.1</Version>
+    <Version>1.1.2</Version>
     <Product>Atoll</Product>
     <Description>A productivity HUD for Windows 10 and 11.</Description>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

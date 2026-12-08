@@ -58,6 +58,15 @@ public sealed class FocusTimerService : IDisposable
 
         _tickTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _tickTimer.Tick += OnTimerTick;
+        _settings.SettingsChanged += OnSettingsChanged;
+    }
+
+    private void OnSettingsChanged(object? sender, AppSettings settings)
+    {
+        if (IsRunning && (Mode == FocusMode.Zen || Mode == FocusMode.Pomodoro) && SelectedNoise != AmbientNoiseType.Off)
+        {
+            _noise.SetNoise(SelectedNoise, settings.AmbientNoiseVolume);
+        }
     }
 
     public void SelectMode(FocusMode mode)
@@ -240,6 +249,7 @@ public sealed class FocusTimerService : IDisposable
 
     public void Dispose()
     {
+        _settings.SettingsChanged -= OnSettingsChanged;
         _tickTimer.Stop();
         _noise.Stop();
     }
